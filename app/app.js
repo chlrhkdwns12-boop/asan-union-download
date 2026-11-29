@@ -513,6 +513,54 @@
     }
   }
 
+  /* ------------------------------------------------------ 다시 열었을 때 자동 로그인 */
+  /* 광준님 지시(2026-11-29): "그담부터도 링크 누르면 자동 로그인으로 들어가게" —
+     카톡 인앱브라우저를 닫았다 다시 열면 Firebase 세션이 비는 경우가 있어,
+     이 기기에 잠긴 이름(union.web.lock)이 남아 있으면 이름 로그인을 조용히 다시 태우고 홈으로 들어간다.
+     내 정보에서 「잠금 풀고 나가기」를 누르면 잠금이 지워지므로 그때는 로그인 화면이 뜬다. */
+  let autoLoginTried = false;
+
+  function showAutoLogin(name) {
+    topbar.classList.remove('hidden');
+    tabbar.classList.add('hidden');
+    view.classList.add('no-tab');
+    $('#btnShare').classList.add('hidden');
+    $('#btnRefresh').classList.add('hidden');
+    view.innerHTML = `
+      <section class="login">
+        <div class="login-hero">
+          <div class="car"><img src="icons/icon-192.png" alt=""></div>
+          <div class="eyebrow">ASAN UNION BOX</div>
+          <h1>${esc(name || '조합원')}님,<br>들어가는 중…</h1>
+          <p>잠시만 기다려 주세요.</p>
+        </div>
+        ${spinner()}
+      </section>`;
+  }
+
+  async function autoRelogin() {
+    if (autoLoginTried) return;
+    autoLoginTried = true;
+    await restoreLock();
+    const lock = readLock();
+    if (!lock || !lock.name) { renderLogin(); return; }
+    showAutoLogin(lock.name);
+    /* Firebase 가 저장된 세션을 되살리는 중일 수 있어 잠깐 기다린다(곧바로 로그인하면 겹친다). */
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    if (auth.currentUser) return;  /* 그새 세션이 살아났으면 onAuthStateChanged 가 이어받는다 */
+    try {
+      await nameLogin(lock.name, '');
+    } catch (error) {
+      if (error && error.code === 'PIN') {
+        renderLogin(error.message);
+        const field = $('#pinField');
+        if (field) field.hidden = false;
+        return;
+      }
+      renderLogin((error && error.message) || '입장하지 못했어요. 다시 시도해 주세요.');
+    }
+  }
+
   /* ------------------------------------------------------------- 로그인 후 시작 */
   async function startSession(user) {
     const member = await getDoc('members/' + user.uid);
@@ -1574,9 +1622,9 @@
           if (presenceTimer) clearInterval(presenceTimer);
           if (S.uid) db.collection('presence').doc(S.uid).set({ online: false, lastSeenAt: firebase.firestore.FieldValue.serverTimestamp() }).catch(() => {});
           if (S.uid) logAccess('logout');
-          await auth.signOut().catch(() => {});
-          clearLock();
+          clearLock();                       /* 먼저 지운다 — 자동 로그인이 되살리지 않게 */
           S.uid = null; S.ready = false; S.data = {};
+          await auth.signOut().catch(() => {});
           renderLogin();
           toast('잠금을 풀었어요.');
         });
@@ -1941,7 +1989,7 @@
     auth.onAuthStateChanged(async (user) => {
       if (!user) {
         S.uid = null; S.ready = false;
-        renderLogin();
+        autoRelogin();
         return;
       }
       if (S.uid === user.uid) return;
@@ -1953,7 +2001,7 @@
     });
 
     // 저장된 세션으로 곧바로 여는 동안 잠깐 보여 주는 화면(잠금 사본을 먼저 되살린다)
-    if (!auth.currentUser) restoreLock().then(() => { if (!S.ready) renderLogin(); });
+    if (!auth.currentUser) restoreLock().then(() => { if (!S.ready) autoRelogin(); });
   }
 
   boot();
