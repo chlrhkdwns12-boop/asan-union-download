@@ -1577,7 +1577,7 @@
         <div class="account-row"><span>역할</span><b>${S.isAdmin ? '관리자' : '조합원'}</b></div>
         <div class="account-row"><span>이메일</span><b>${esc(S.email && !/@asan-web\.test$/i.test(S.email) ? S.email : '이름 인증 계정')}</b></div>
         <div class="account-row"><span>이름 잠금</span><b>🔒 잠김 · 변경 불가</b></div>
-        <div class="account-row"><span>설치 상태</span><b>${installed ? '홈 화면 앱으로 실행 중' : (isKakaoTalk() ? '카카오톡에서 열림 (그냥 쓰셔도 돼요)' : '브라우저에서 열림')}</b></div>
+        <div class="account-row"><span>설치 상태</span><b>${installed ? '홈 화면 앱으로 실행 중' : (isKakaoTalk() ? '카카오톡에서 열림' : '브라우저에서 열림')}</b></div>
         <div class="account-row"><span>버전</span><b>v${esc(CFG.version || '1.0')} (웹앱)</b></div>
       </div>
 
