@@ -323,13 +323,20 @@
   }
 
   /* 아이폰(PWA) 안내 */
-  .ios .ios-lead{margin:0 0 14px; font-size:13.5px; line-height:1.65; color:var(--ink-soft)}
+  .ios .ios-lead{margin:0 0 10px; font-size:13.5px; line-height:1.65; color:var(--ink-soft)}
   .ios .ios-lead b{color:var(--blue-ink)}
+  .ios .ios-warn{margin:0 0 12px; padding:10px 12px; border-radius:14px; font-size:12.5px; line-height:1.6; color:var(--blue-ink); background:rgba(27,100,242,.07); border:1px solid rgba(27,100,242,.14)}
+  .ios .ios-warn b{color:var(--blue)}
   .ios .ios-cta{margin-top:2px}
+  .ios .ios-addr{display:flex; gap:8px; margin-top:10px}
+  .ios .ios-addr input{flex:1; min-width:0; padding:12px; border-radius:14px; border:1px solid rgba(27,100,242,.2); background:#fff; color:var(--blue-ink); font-family:inherit; font-size:11px; font-weight:600; letter-spacing:-.02em; -webkit-user-select:text; user-select:text}
+  .ios .ios-addr input:focus{outline:none; border-color:var(--blue); box-shadow:0 0 0 3px rgba(27,100,242,.12)}
+  .ios .ios-addr button{flex:none; padding:0 16px; border:0; border-radius:14px; background:linear-gradient(160deg,#3B82F6,#1557D8); color:#fff; font-family:inherit; font-size:13px; font-weight:800; cursor:pointer; letter-spacing:-.02em}
   .ios .ios-share{display:flex; align-items:center; justify-content:center; width:100%; margin-top:10px; padding:13px 16px; border-radius:16px; font-size:14px; font-weight:700; color:var(--blue); background:#fff; border:1px solid rgba(27,100,242,.18); box-shadow:0 10px 24px -18px rgba(20,52,120,.6); cursor:pointer}
-  .ios .ios-steps{display:flex; gap:8px; margin:14px 0 0; padding:0; list-style:none}
-  .ios .ios-steps li{flex:1; padding:11px 8px; border-radius:14px; background:var(--blue-tint-soft); font-size:11.5px; color:var(--ink-soft); text-align:center; line-height:1.45}
-  .ios .ios-steps b{display:grid; place-items:center; width:20px; height:20px; margin:0 auto 5px; border-radius:50%; background:#fff; color:var(--blue); font-size:11px}
+  .ios .ios-steps{display:grid; gap:8px; margin:14px 0 0; padding:0; list-style:none}
+  .ios .ios-steps li{display:flex; align-items:flex-start; gap:9px; padding:10px 12px; border-radius:14px; background:var(--blue-tint-soft); font-size:12.5px; line-height:1.5; color:var(--ink-soft); word-break:keep-all}
+  .ios .ios-steps i{flex:none; display:grid; place-items:center; width:20px; height:20px; margin-top:1px; border-radius:50%; background:#fff; color:var(--blue); font-size:11px; font-style:normal; font-weight:800}
+  .ios .ios-steps b{color:var(--blue-ink)}
   .ios .note{margin:12px 0 0}
 </style>
 </head>
@@ -407,18 +414,24 @@
 
   <section class="card ios" aria-label="아이폰에서 쓰기">
     <h2>📱 아이폰으로 바로 쓰기</h2>
-    <p class="ios-lead">아이폰은 설치 파일이 필요 없어요. <b>사파리</b>로 열고 <b>공유 → 홈 화면에 추가</b>만 누르면 앱처럼 설치됩니다.</p>
+    <p class="ios-lead">아이폰은 설치 파일이 필요 없어요. 카카오톡으로 연 링크에서 <b>이름만 적으면 바로</b> 쓸 수 있고, 홈 화면 아이콘으로 두고 싶을 때만 <b>사파리(Safari)</b>로 옮겨 <b>□↑ → 「홈 화면에 추가」</b>를 누르면 됩니다.</p>
+    <p class="ios-warn">아이폰 카카오톡에는 <b>「다른 브라우저로 열기」</b>가 없어요. 홈 화면에 추가할 때는 <b>주소를 복사해 사파리에서</b> 여는 것이 가장 확실합니다.</p>
     <a class="cta ios-cta" id="iosCta" href="app/">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <rect x="6.5" y="2.5" width="11" height="19" rx="2.6"/><path d="M10.5 5.5h3"/>
       </svg>
       <span class="cta-text">아이폰 앱 열기<small>홈 화면에 추가하면 앱처럼 실행</small></span>
     </a>
+    <div class="ios-addr">
+      <input id="iosAddr" type="text" readonly spellcheck="false" autocomplete="off" aria-label="아이폰 앱 주소" value="https://chlrhkdwns12-boop.github.io/asan-union-download/app/">
+      <button id="iosCopyAddr" type="button">주소 복사</button>
+    </div>
     <button class="ghost ios-share" id="iosShare" type="button">카카오톡으로 링크 보내기</button>
     <ol class="ios-steps">
-      <li><b>1</b> 사파리로 열기</li>
-      <li><b>2</b> 아래 공유 단추(□↑)</li>
-      <li><b>3</b> 「홈 화면에 추가」</li>
+      <li><i>1</i><span>카톡으로 받은 링크를 <b>길게 눌러 「복사」</b> (또는 위 <b>주소 복사</b>)</span></li>
+      <li><i>2</i><span>아이폰 기본 앱 <b>Safari(파란 나침반)</b> 주소창에 붙여넣어 열기</span></li>
+      <li><i>3</i><span>사파리 화면 <b>아래 가운데 □↑</b> — 최신 iOS는 <b>오른쪽 아래 ⋯ → 공유</b></span></li>
+      <li><i>4</i><span><b>「홈 화면에 추가」</b> → <b>「추가」</b></span></li>
     </ol>
     <p class="note">이름만 적으면 바로 들어갈 수 있어요 · 무료 · 용량 없음</p>
   </section>
@@ -540,7 +553,7 @@
     if (!share) return;
     var url = 'https://chlrhkdwns12-boop.github.io/asan-union-download/app/';
     share.addEventListener('click', function () {
-      var text = '아산 교통약자 이동지원센터 노동조합 공식 앱\n사파리로 열고 「홈 화면에 추가」를 누르면 앱처럼 설치됩니다.';
+      var text = '아산 교통약자 이동지원센터 노동조합 공식 앱\n아이폰은 이 주소를 복사해 Safari(파란 나침반)에서 열고 「홈 화면에 추가」를 누르면 앱처럼 설치됩니다.';
       if (navigator.share) {
         navigator.share({ title: '아산 교통약자 이동지원센터 노동조합', text: text, url: url }).catch(function () {});
         return;
@@ -548,6 +561,29 @@
       (navigator.clipboard ? navigator.clipboard.writeText(url) : Promise.reject())
         .then(function () { share.textContent = '링크를 복사했어요 · 카카오톡에 붙여 넣으세요'; })
         .catch(function () { window.prompt('아래 주소를 복사해 카카오톡으로 보내세요', url); });
+    });
+  })();
+</script>
+<script>
+  /* 아이폰 앱 주소 — 보이는 칸을 그대로 복사 (사파리 주소창에 붙여넣는 길) */
+  (function () {
+    var addr = document.getElementById('iosAddr');
+    var btn = document.getElementById('iosCopyAddr');
+    if (!addr || !btn) return;
+    function selectAll() {
+      try { addr.focus(); addr.setSelectionRange(0, addr.value.length); } catch (_) {}
+    }
+    addr.addEventListener('focus', selectAll);
+    addr.addEventListener('click', selectAll);
+    btn.addEventListener('click', function () {
+      selectAll();
+      var done = false;
+      try { done = document.execCommand('copy'); } catch (_) { done = false; }
+      if (!done) {
+        try { navigator.clipboard.writeText(addr.value); done = true; } catch (_) {}
+      }
+      btn.textContent = done ? '복사했어요' : '길게 눌러 복사';
+      setTimeout(function () { btn.textContent = '주소 복사'; }, 2500);
     });
   })();
 </script>

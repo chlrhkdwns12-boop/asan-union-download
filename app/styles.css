@@ -363,8 +363,9 @@ svg{width:100%; height:100%; fill:none; stroke:currentColor; stroke-width:1.8; s
   flex:none; width:36px; height:36px; border-radius:11px; display:grid; place-items:center;
   background:linear-gradient(160deg,#3B82F6,#1557D8); color:#fff; font-size:15px; font-weight:800;
 }
-.install-banner .ib-text{flex:1; min-width:0; font-size:12px; line-height:1.5; color:#22324E}
+.install-banner .ib-text{flex:1; min-width:0; font-size:12px; line-height:1.5; color:#22324E; word-break:keep-all}
 .install-banner .ib-text b{color:#12489A}
+.install-banner .ib-text .dim{display:inline-block; margin-top:2px; font-size:11px; color:#7C8CA6}
 .install-banner .ib-close{flex:none; width:28px; height:28px; border-radius:50%; background:rgba(240,244,252,.9); color:#7C8CA6; font-size:12px}
 /* 배너가 떠 있는 동안에는 본문 아래를 비워 단추를 가리지 않는다 */
 body.has-install-banner .view{padding-bottom:calc(var(--tabbar-h) + var(--safe-bottom) + 116px)}
@@ -375,7 +376,18 @@ body.has-install-banner.logged-out .view{padding-bottom:calc(var(--safe-bottom) 
   padding:15px 16px; border-radius:20px; background:#fff; box-shadow:0 24px 50px -22px rgba(20,52,120,.7);
 }
 .kt-notice strong{display:block; font-size:14.5px; letter-spacing:-.03em}
-.kt-notice p{margin:6px 0 12px; font-size:12px; color:#5C6C86; line-height:1.6}
+.kt-notice p{margin:6px 0 12px; font-size:12px; color:#5C6C86; line-height:1.6; word-break:keep-all}
+.kt-notice p b{color:#12489A}
+/* 아이폰 안내 — 번호가 붙은 세로 단계 (한 줄로 뭉개지 않게) */
+.kt-notice .kt-steps{margin:8px 0 12px; padding:0; list-style:none; counter-reset:kt}
+.kt-notice .kt-steps li{position:relative; margin:8px 0; padding-left:27px; font-size:12.5px; line-height:1.55; color:#3A4A64; word-break:keep-all}
+.kt-notice .kt-steps li::before{counter-increment:kt; content:counter(kt); position:absolute; left:0; top:0; width:19px; height:19px; border-radius:50%; display:grid; place-items:center; font-size:11px; font-weight:800; color:#fff; background:linear-gradient(160deg,#3B82F6,#1557D8)}
+.kt-notice .kt-steps b{color:#12489A}
+/* 주소 칸 — 아이폰 카톡은 클립보드 API 가 막혀도 길게 눌러 복사할 수 있게 그대로 보여 준다 */
+.kt-notice .kt-url{margin:0 0 10px}
+.kt-notice .kt-url .url{padding:11px 12px; border-radius:13px; border:1px solid rgba(27,100,242,.22); background:#F4F8FF; color:#14326B; font-size:11.5px; font-weight:600; line-height:1.5; letter-spacing:-.01em; word-break:break-all; -webkit-user-select:text; user-select:text}
+.kt-notice .kt-url .url:focus{outline:none; border-color:#1B64F2; background:#fff}
+.kt-notice .kt-hint{margin:-4px 0 10px; font-size:11.5px; color:#B23B3B; font-weight:600}
 .kt-actions{display:flex; gap:8px}
 .kt-actions .btn{flex:1}
 

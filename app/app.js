@@ -306,7 +306,7 @@
           <div class="steps">
             <div class="s"><b>1</b>이름 적기</div>
             <div class="s"><b>2</b>입장하기</div>
-            <div class="s"><b>3</b>홈 화면에 추가</div>
+            <div class="s"><b>3</b>홈 화면에 추가(선택)</div>
           </div>
 
           <div style="text-align:center;margin-top:14px">
@@ -1529,15 +1529,16 @@
         <div class="account-row"><span>역할</span><b>${S.isAdmin ? '관리자' : '조합원'}</b></div>
         <div class="account-row"><span>이메일</span><b>${esc(S.email || '-')}</b></div>
         <div class="account-row"><span>이름 잠금</span><b>🔒 잠김 · 변경 불가</b></div>
-        <div class="account-row"><span>설치 상태</span><b>${installed ? '홈 화면 앱으로 실행 중' : '사파리 브라우저'}</b></div>
+        <div class="account-row"><span>설치 상태</span><b>${installed ? '홈 화면 앱으로 실행 중' : (isKakaoTalk() ? '카카오톡에서 열림 (그냥 쓰셔도 돼요)' : '브라우저에서 열림')}</b></div>
         <div class="account-row"><span>버전</span><b>v${esc(CFG.version || '1.0')} (웹앱)</b></div>
       </div>
 
       <div class="card card-pad" style="margin-top:12px">
         <div style="font-size:14px;font-weight:750;letter-spacing:-.03em">조합원과 함께 쓰기</div>
-        <p class="hint" style="margin:6px 0 12px">링크 하나만 카카오톡으로 보내면, 아이폰에서 홈 화면에 추가해 앱처럼 쓸 수 있어요.</p>
+        <p class="hint" style="margin:6px 0 12px">링크 하나만 카카오톡으로 보내면 바로 들어와요. 홈 화면 아이콘으로 쓰고 싶을 때만 「홈 화면에 추가하는 방법」을 보세요.</p>
         <button class="btn" id="btnShare2">카카오톡·메시지로 링크 보내기</button>
         <button class="btn ghost" id="btnCopy" style="margin-top:8px">설치 주소 복사</button>
+        <button class="btn ghost" id="btnInstallHelp" style="margin-top:8px">홈 화면에 추가하는 방법</button>
       </div>
 
       <div class="card card-pad" style="margin-top:12px">
@@ -1552,6 +1553,7 @@
 
     const share = () => shareApp();
     $('#btnShare2').addEventListener('click', share);
+    $('#btnInstallHelp').addEventListener('click', openInstallHelp);
     $('#btnCopy').addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(CFG.shareUrl); toast('설치 주소를 복사했어요.'); }
       catch (error) { toast(CFG.shareUrl, 4000); }
@@ -1760,29 +1762,114 @@
   function isAndroid() { return /Android/i.test(navigator.userAgent || ''); }
   function isKakaoTalk() { return /KAKAOTALK/i.test(navigator.userAgent || ''); }
 
+  /** 홈 화면에 추가 안내 카드 — 저절로 뜨지 않는다. 원할 때(내 정보 → 「홈 화면에 추가하는 방법」)만 연다.
+   *  광준님 지시(2026-11-29): 카톡 링크만 눌러도 막히지 않고 이름만 적어 바로 들어오게 한다. */
+  function buildInstallHelp() {
+    const notice = $('#ktNotice');
+    if (!notice) return null;
+    if (notice.dataset.ready === '1') return notice;
+    notice.dataset.ready = '1';
+    const title = $('#ktTitle');
+    const body = $('#ktBody');
+    const urlBox = $('#ktUrl');
+    const hint = $('#ktHint');
+    const copyBtn = $('#ktCopy');
+    const ios = isIOS();
+
+    if (urlBox) urlBox.textContent = CFG.shareUrl;
+
+    /* 아이폰 카카오톡에는 「오른쪽 위 ⋯ → 다른 브라우저로 열기」가 없다(안드로이드 카톡 기준).
+       광준님 확인(2026-11-29): 아이폰 카톡 링크에는 점 3개도 「다른 브라우저로 열기」도 없어서
+       조합원이 사파리로 넘어가는 길을 못 찾았다 → 주소를 보여 주고 복사해 사파리에서 여는 길을 안내한다. */
+    if (ios) {
+      title.textContent = '아이폰 홈 화면에 추가';
+      body.innerHTML = `
+        <p>카카오톡으로 열었어도 <b>이름만 적으면 그냥 들어와요</b>. 홈 화면 아이콘으로 쓰고 싶을 때만 아래대로 해 보세요.</p>
+        <ol class="kt-steps">
+          <li>아래 주소를 <b>길게 눌러 「복사」</b> — 또는 <b>「주소 복사하기」</b></li>
+          <li>아이폰 기본 앱 <b>Safari(파란 나침반)</b>를 열고 <b>주소창을 길게 눌러 붙여넣기</b></li>
+          <li>사파리 화면 <b>아래 가운데 □↑</b>(공유) — 최신 iOS는 <b>오른쪽 아래 ⋯ → 공유</b></li>
+          <li><b>「홈 화면에 추가」</b> → <b>「추가」</b></li>
+        </ol>`;
+    } else {
+      title.textContent = '안드로이드 홈 화면에 추가';
+      body.innerHTML = '<p>카카오톡으로 열었어도 <b>이름만 적으면 그냥 들어와요</b>. 홈 화면에 앱으로 두려면 크롬으로 열어 주세요.</p>'
+        + '<p><b>①</b> 오른쪽 위 <b>⋮</b> → <b>다른 브라우저로 열기</b> → <b>크롬(Chrome)</b><br><b>②</b> 또는 아래 <b>주소 복사</b> 후 크롬 주소창에 붙여넣기</p>';
+    }
+
+    /* 주소 전체를 골라 준다 — 그대로 길게 눌러 복사해도 되고, 단추로 복사해도 되게. */
+    const selectUrl = () => {
+      if (!urlBox) return false;
+      try {
+        const range = document.createRange();
+        range.selectNodeContents(urlBox);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        urlBox.focus({ preventScroll: true });
+        return true;
+      } catch (error) { return false; }
+    };
+    if (urlBox) {
+      urlBox.addEventListener('focus', selectUrl);
+      urlBox.addEventListener('click', selectUrl);
+    }
+    if (copyBtn) {
+      copyBtn.addEventListener('click', async () => {
+        selectUrl();
+        if (hint) hint.hidden = true;
+        let done = false;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(CFG.shareUrl);
+            done = true;
+          }
+        } catch (error) { /* 카톡 인앱 브라우저는 클립보드 API 를 막는 경우가 있다 */ }
+        if (!done) {
+          try { done = document.execCommand('copy'); } catch (error) { done = false; }
+        }
+        if (done) {
+          copyBtn.textContent = '복사했어요 ✓';
+          setTimeout(() => { copyBtn.textContent = '주소 복사하기'; }, 3000);
+          if (hint) {
+            hint.style.color = '#12489A';
+            hint.textContent = ios
+              ? '복사했어요. 이제 Safari(파란 나침반)를 열어 주소창에 붙여 넣으세요.'
+              : '복사했어요. 이제 크롬을 열어 주소창에 붙여 넣으세요.';
+            hint.hidden = false;
+          }
+        } else if (hint) {
+          hint.style.color = '#B23B3B';
+          hint.textContent = '복사가 안 되면 위 주소를 길게 눌러 「복사」를 골라 주세요.';
+          hint.hidden = false;
+        }
+      });
+    }
+    $('#ktClose').addEventListener('click', () => { notice.hidden = true; });
+    return notice;
+  }
+
+  function openInstallHelp() {
+    const notice = buildInstallHelp();
+    if (notice) notice.hidden = false;
+  }
+  /* 시험·안내용 연결점 — 로그인 화면에서도 필요하면 부를 수 있게 열어 둔다. */
+  window.__unionInstallHelp = openInstallHelp;
+
   function setupInstall() {
     const banner = $('#installBanner');
     const text = $('#installText');
 
-    if (isKakaoTalk()) {
-      $('#ktNotice').hidden = false;
-      $('#ktCopy').addEventListener('click', async () => {
-        try {
-          await navigator.clipboard.writeText(CFG.shareUrl);
-          toast('주소를 복사했어요! Safari를 열어 주소창에 붙여 넣어 주세요.', 4000);
-        } catch (error) {
-          try { window.prompt('아래 주소를 복사해서 Safari에 붙여 넣어 주세요.', CFG.shareUrl); }
-          catch (_) { toast(CFG.shareUrl, 5000); }
-        }
-      });
-      $('#ktClose').addEventListener('click', () => { $('#ktNotice').hidden = true; });
-      return;
-    }
+    buildInstallHelp();  /* 내용만 준비해 두고 화면에는 띄우지 않는다. */
+
+    /* 카카오톡 인앱 브라우저에서도 화면을 막지 않는다 — 링크만 눌러도 이름만 적고 바로 들어온다.
+       (설치 안내는 내 정보 → 「홈 화면에 추가하는 방법」에서만 연다.) */
+    if (isKakaoTalk()) return;
 
     if (isStandalone() || localStorage.getItem('union-install-dismissed') === '1') return;
 
     if (isIOS()) {
-      text.innerHTML = '사파리 아래 <b>공유 단추(□↑)</b>를 누르고 <b>「홈 화면에 추가」</b>를 고르면 앱처럼 설치돼요.';
+      text.innerHTML = '사파리 <b>아래 가운데 □↑</b>를 눌러 <b>「홈 화면에 추가」</b> → <b>「추가」</b><br><span class="dim">최신 iOS는 오른쪽 아래 <b>⋯ → 공유</b></span>';
       banner.hidden = false;
       document.body.classList.add('has-install-banner');
     } else if (isAndroid()) {
@@ -1798,7 +1885,7 @@
   }
 
   async function shareApp() {
-    const text = '아산 교통약자 이동지원센터 노동조합 공식 앱\n사파리로 열고 「홈 화면에 추가」를 누르면 앱처럼 설치됩니다.';
+    const text = '아산 교통약자 이동지원센터 노동조합 공식 앱\n아이폰은 이 주소를 복사해 Safari(파란 나침반)에서 열고 「홈 화면에 추가」를 누르면 앱처럼 설치됩니다.';
     try {
       if (navigator.share) {
         await navigator.share({ title: '아산 교통약자 이동지원센터 노동조합', text: text, url: CFG.shareUrl });

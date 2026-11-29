@@ -21,7 +21,7 @@
 
 <!-- 카카오톡·메신저 링크 미리보기 -->
 <meta property="og:title" content="아산 교통약자 이동지원센터 노동조합 공식 앱">
-<meta property="og:description" content="사파리로 열고 「홈 화면에 추가」만 누르면 앱처럼 설치됩니다. 배차표·근무표, 조합 소식, 익명 건의함, 급여 계산기.">
+<meta property="og:description" content="카카오톡으로 열어 이름만 적으면 바로 들어가고, 홈 화면에 추가하면 앱처럼 설치됩니다. 배차표·근무표, 조합 소식, 익명 건의함, 급여 계산기.">
 <meta property="og:image" content="https://chlrhkdwns12-boop.github.io/asan-union-download/icon.png">
 <meta property="og:url" content="https://chlrhkdwns12-boop.github.io/asan-union-download/app/">
 <meta property="og:type" content="website">
@@ -65,10 +65,14 @@
   <button class="ib-close" id="installClose" aria-label="닫기">✕</button>
 </div>
 
-<!-- 카카오톡 안내 -->
+<!-- 카카오톡 안내 — 기기(아이폰/안드로이드)에 맞는 문구를 app.js 가 채운다 -->
 <div class="kt-notice" id="ktNotice" hidden>
-  <strong>카카오톡 안에서는 설치가 안 돼요</strong>
-  <p><b>①</b> 오른쪽 위 <b>⋯</b> → <b>다른 브라우저로 열기</b> → <b>Safari</b><br><b>②</b> 또는 아래 <b>주소 복사</b> 후 Safari 주소창에 붙여넣기</p>
+  <strong id="ktTitle">카카오톡 안에서는 설치가 안 돼요</strong>
+  <div id="ktBody"></div>
+  <div class="kt-url">
+    <div id="ktUrl" class="url" tabindex="0" role="textbox" aria-readonly="true" aria-label="설치 주소"></div>
+  </div>
+  <p class="kt-hint" id="ktHint" hidden></p>
   <div class="kt-actions">
     <button class="btn" id="ktCopy">주소 복사하기</button>
     <button class="btn ghost" id="ktClose">닫기</button>
