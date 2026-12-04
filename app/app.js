@@ -709,7 +709,7 @@
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
           <div>
             <div style="font-size:16px;font-weight:780;letter-spacing:-.03em">배차표 · 근무표</div>
-            <div style="font-size:11.5px;color:#6C7B95;margin-top:2px">${months.length ? '손가락 두 개로 벌려 크게 보기' : '이번 달 표'}</div>
+            <div style="font-size:11.5px;color:#6C7B95;margin-top:2px">${months.length ? (months.length > 1 ? '좌우로 밀면 달 넘김 · 두 손가락으로 크게 보기' : '손가락 두 개로 벌려 크게 보기') : '이번 달 표'}</div>
           </div>
           ${months.length > 1 ? '<span style="font-size:11px;color:#7C8CA6">◀ 달 넘김 ▶</span>' : ''}
         </div>
@@ -931,28 +931,66 @@
     }).length;
   }
 
+  // v1.1 — 표 카드의 달 고르기(칩을 눌러도, 카드를 좌우로 밀어도 이 함수 하나로 바뀐다).
+  let boardSwipeAt = 0;
+  function selectBoardMonth(monthKey) {
+    const chips = $('#monthChips');
+    if (!chips) return;
+    const button = chips.querySelector(`button[data-month="${monthKey}"]`);
+    if (!button) return;
+    chips.querySelectorAll('.chip').forEach((chip) => chip.classList.toggle('on', chip === button));
+    const month = scheduleMonths().find((m) => m.month === monthKey);
+    const grid = $('#boardGrid');
+    if (grid && month) grid.innerHTML = boardTiles(month);
+    if (chips.scrollWidth > chips.clientWidth) {
+      button.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+    }
+  }
+
   function bindHome() {
     const chips = $('#monthChips');
     if (chips) {
       chips.addEventListener('click', (event) => {
         const button = event.target.closest('button[data-month]');
         if (!button) return;
-        chips.querySelectorAll('.chip').forEach((chip) => chip.classList.toggle('on', chip === button));
-        const month = scheduleMonths().find((m) => m.month === button.dataset.month);
-        const grid = $('#boardGrid');
-        if (grid && month) grid.innerHTML = boardTiles(month);
-        if (chips.scrollWidth > chips.clientWidth) {
-          button.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
-        }
+        selectBoardMonth(button.dataset.month);
       });
     }
     const grid = $('#boardGrid');
     if (grid) {
       grid.addEventListener('click', (event) => {
+        if (Date.now() - boardSwipeAt < 400) return; // 방금 좌우로 밀어 달을 넘겼으면 타일 누름은 무시
         const tile = event.target.closest('button[data-board]');
         if (!tile) return;
         openBoard(tile.dataset.month, tile.dataset.board);
       });
+      // v1.1 — 표 카드를 좌우로 밀면 달이 바뀐다(2026년 12월 ↔ 2027년 1월).
+      let touchX = 0;
+      let touchY = 0;
+      let touching = false;
+      grid.addEventListener('touchstart', (event) => {
+        if (event.touches.length !== 1) { touching = false; return; }
+        touching = true;
+        touchX = event.touches[0].clientX;
+        touchY = event.touches[0].clientY;
+      }, { passive: true });
+      grid.addEventListener('touchend', (event) => {
+        if (!touching) return;
+        touching = false;
+        const touch = event.changedTouches && event.changedTouches[0];
+        if (!touch) return;
+        const dx = touch.clientX - touchX;
+        const dy = touch.clientY - touchY;
+        if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+        const months = scheduleMonths();
+        if (months.length < 2) return;
+        const on = $('#monthChips .chip.on');
+        const current = on ? months.findIndex((m) => m.month === on.dataset.month) : months.length - 1;
+        const next = months[(current + (dx < 0 ? 1 : -1) + months.length) % months.length];
+        if (!next) return;
+        boardSwipeAt = Date.now();
+        selectBoardMonth(next.month);
+      }, { passive: true });
     }
     view.querySelectorAll('[data-shortcut]').forEach((button) => {
       button.addEventListener('click', () => {
@@ -1647,7 +1685,11 @@
   const zoom = {
     stage: null, img: null,
     state: { scale: 1, min: 1, max: 6, x: 0, y: 0 },
-    items: [], index: 0, label: ''
+    items: [], index: 0, label: '',
+    /* v1.1 — 표 전용 상태. 종류(근무표/배차표)는 탭으로만 바꾸고,
+       그 안에서 좌우로 밀면 그 종류의 달(2026년 12월 ↔ 2027년 1월)을 넘긴다. */
+    board: null,
+    srcCache: new Map()
   };
 
   function initZoom() {
@@ -1694,6 +1736,17 @@
     let lastTap = 0;
     stage.addEventListener('touchend', (event) => {
       const now = Date.now();
+      const touch = event.changedTouches && event.changedTouches[0];
+      // 표는 1배율에서 좌우로 밀면 그 종류의 앞/뒤 달로 넘어간다(두 손가락 확대 중에는 넘기지 않는다).
+      if (zoom.board && touch && zoom.state.scale <= 1.02 && zoom.state.startDist === 0) {
+        const dx = touch.clientX - zoom.state.startPX;
+        const dy = touch.clientY - zoom.state.startPY;
+        if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+          lastTap = 0;
+          boardStep(dx < 0 ? 1 : -1);
+          return;
+        }
+      }
       if (event.touches.length === 0 && now - lastTap < 280 && zoom.state.startDist === 0) {
         zoom.state.scale = zoom.state.scale > 1.4 ? 1 : 2.6;
         zoom.state.x = 0; zoom.state.y = 0;
@@ -1716,6 +1769,14 @@
     $('#zoomClose').addEventListener('click', closeZoom);
     $('#zoomPrev').addEventListener('click', () => stepZoom(-1));
     $('#zoomNext').addEventListener('click', () => stepZoom(1));
+    const tabs = $('#zoomTabs');
+    if (tabs) {
+      tabs.addEventListener('click', (event) => {
+        const button = event.target.closest('button[data-kind]');
+        if (!button || button.disabled) return;
+        boardSwitch(button.dataset.kind);
+      });
+    }
   }
 
   function distance(a, b) { return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); }
@@ -1747,14 +1808,6 @@
     };
     zoom.img.src = src;
   }
-  function openZoom(items, index, label) {
-    zoom.items = items;
-    zoom.index = index;
-    $('#zoom').hidden = false;
-    document.body.style.overflow = 'hidden';
-    showZoomItem();
-    $('#zoomLabel').textContent = label || `${index + 1} / ${items.length}`;
-  }
   function showZoomItem() {
     const item = zoom.items[zoom.index];
     if (!item) return;
@@ -1762,28 +1815,110 @@
     $('#zoomLabel').textContent = item.label || `${zoom.index + 1} / ${zoom.items.length}`;
   }
   function stepZoom(direction) {
+    if (zoom.board) { boardStep(direction); return; }
     if (zoom.items.length < 2) return;
     zoom.index = (zoom.index + direction + zoom.items.length) % zoom.items.length;
     showZoomItem();
   }
   function closeZoom() {
     $('#zoom').hidden = true;
+    zoom.board = null;
+    const tabs = $('#zoomTabs');
+    if (tabs) tabs.hidden = true;
     document.body.style.overflow = '';
     zoom.img.removeAttribute('src');
   }
 
-  async function openBoard(month, doc) {
-    const item = scheduleMonths().find((m) => m.month === month);
+  /* v1.1 — 표 크게 보기: 근무표 탭은 근무표끼리, 배차표 탭은 배차표끼리 달을 넘긴다. */
+  function boardHasKind(item, kind) {
+    return kind === 'dispatch'
+      ? !!(item.dispatchMedia || item.dispatchUrl || item.dispatchThumb)
+      : !!(item.scheduleMedia || item.scheduleUrl || item.scheduleThumb);
+  }
+  function boardMonthsFor(kind) {
+    return scheduleMonths().filter((item) => boardHasKind(item, kind));
+  }
+  async function boardSrc(item, kind) {
+    const key = `${kind}|${item.month}`;
+    if (zoom.srcCache.has(key)) return zoom.srcCache.get(key);
+    const src = await scheduleSource(item, kind);
+    zoom.srcCache.set(key, src || '');
+    return src || '';
+  }
+  function boardLabel() {
+    const board = zoom.board;
+    if (!board) return '';
+    const item = board.months[board.monthIndex];
+    const name = board.kind === 'dispatch' ? '배차표' : '근무표';
+    const pos = board.months.length > 1 ? `  ${board.monthIndex + 1}/${board.months.length}` : '';
+    return `${name} · ${(item && (item.label || item.month)) || ''}${pos}`;
+  }
+  function paintBoardTabs() {
+    const bar = $('#zoomTabs');
+    if (!bar) return;
+    const board = zoom.board;
+    if (!board) { bar.hidden = true; return; }
+    bar.hidden = false;
+    bar.querySelectorAll('button[data-kind]').forEach((button) => {
+      const kind = button.dataset.kind;
+      const on = kind === board.kind;
+      button.classList.toggle('on', on);
+      button.setAttribute('aria-selected', on ? 'true' : 'false');
+      button.disabled = boardMonthsFor(kind).length === 0;
+    });
+  }
+  async function boardShow() {
+    const board = zoom.board;
+    if (!board) return;
+    const item = board.months[board.monthIndex];
     if (!item) return;
-    openZoom([{ src: '', label: '불러오는 중…' }], 0, '불러오는 중…');
-    const scheduleSrc = await scheduleSource(item, 'schedule');
-    const dispatchSrc = await scheduleSource(item, 'dispatch');
-    const list = [];
-    if (scheduleSrc) list.push({ src: scheduleSrc, label: `근무표 · ${item.label || month}` });
-    if (dispatchSrc) list.push({ src: dispatchSrc, label: `배차표 · ${item.label || month}` });
-    if (!list.length) { closeZoom(); toast('표 사진을 불러오지 못했어요.'); return; }
-    const start = doc === 'dispatch' ? Math.max(0, list.findIndex((x) => x.label.startsWith('배차표'))) : 0;
-    openZoom(list, start, list[start].label);
+    const label = boardLabel();
+    $('#zoomLabel').textContent = label;
+    $('#zoomPrev').disabled = board.months.length < 2;
+    $('#zoomNext').disabled = board.months.length < 2;
+    const src = await boardSrc(item, board.kind);
+    if (zoom.board !== board || board.months[board.monthIndex] !== item) return; // 그새 다른 달로 넘어갔으면 버린다
+    if (!src) { zoom.img.removeAttribute('src'); $('#zoomLabel').textContent = `${label} · 사진 없음`; return; }
+    zoom.items = [{ src, label }];
+    zoom.index = 0;
+    showZoomItem();
+  }
+  function boardStep(direction) {
+    const board = zoom.board;
+    if (!board || board.months.length < 2) return;
+    board.monthIndex = (board.monthIndex + direction + board.months.length) % board.months.length;
+    boardShow();
+  }
+  function boardSwitch(kind) {
+    const board = zoom.board;
+    if (!board || board.kind === kind) return;
+    const months = boardMonthsFor(kind);
+    if (!months.length) return;
+    const current = board.months[board.monthIndex];
+    const keep = months.findIndex((m) => current && m.month === current.month);
+    zoom.board = { kind, months, monthIndex: keep >= 0 ? keep : 0 };
+    paintBoardTabs();
+    boardShow();
+  }
+
+  async function openBoard(month, doc) {
+    const target = scheduleMonths().find((m) => m.month === month);
+    if (target && !boardHasKind(target, doc)) {
+      toast(`${target.label || month} ${doc === 'dispatch' ? '배차표' : '근무표'}는 아직 없어요.`);
+      return;
+    }
+    const kind = doc === 'dispatch' && boardMonthsFor('dispatch').length ? 'dispatch' : 'schedule';
+    const months = boardMonthsFor(kind);
+    if (!months.length) { toast('표 사진을 불러오지 못했어요.'); return; }
+    const found = months.findIndex((m) => m.month === month);
+    zoom.board = { kind, months, monthIndex: found >= 0 ? found : 0 };
+    zoom.items = [{ src: '', label: '불러오는 중…' }];
+    zoom.index = 0;
+    $('#zoom').hidden = false;
+    document.body.style.overflow = 'hidden';
+    paintBoardTabs();
+    $('#zoomLabel').textContent = '불러오는 중…';
+    await boardShow();
   }
 
   async function scheduleSource(item, kind) {

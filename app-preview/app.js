@@ -1902,6 +1902,11 @@
   }
 
   async function openBoard(month, doc) {
+    const target = scheduleMonths().find((m) => m.month === month);
+    if (target && !boardHasKind(target, doc)) {
+      toast(`${target.label || month} ${doc === 'dispatch' ? '배차표' : '근무표'}는 아직 없어요.`);
+      return;
+    }
     const kind = doc === 'dispatch' && boardMonthsFor('dispatch').length ? 'dispatch' : 'schedule';
     const months = boardMonthsFor(kind);
     if (!months.length) { toast('표 사진을 불러오지 못했어요.'); return; }

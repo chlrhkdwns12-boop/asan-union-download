@@ -419,7 +419,14 @@ body.has-install-banner.logged-out .view{padding-bottom:calc(var(--safe-bottom) 
 }
 .zoom-bar{display:flex; align-items:center; gap:10px; padding:10px 14px calc(12px + var(--safe-bottom)); color:#DCE6F8; font-size:12px}
 .zoom-bar button{width:38px; height:38px; border-radius:50%; background:rgba(255,255,255,.14); color:#fff; display:grid; place-items:center; font-size:14px}
+.zoom-bar button[disabled]{opacity:.28}
 .zoom-bar span{flex:1; text-align:center}
+/* v1.1 — 크게 보기의 근무표/배차표 탭(하단). 탭끼리는 넘기지 않고, 표 안에서 좌우로 밀면 달이 바뀐다. */
+.zoom-tabs{display:flex; gap:8px; padding:8px 14px 2px}
+.zoom-tabs[hidden]{display:none}
+.zoom-tabs button{flex:1; height:42px; border-radius:13px; background:rgba(255,255,255,.12); color:#C9D6EE; font-size:13px; font-weight:750; letter-spacing:-.02em}
+.zoom-tabs button.on{background:#3B74D8; color:#fff}
+.zoom-tabs button[disabled]{opacity:.35}
 
 /* 토스트 */
 .toast{
