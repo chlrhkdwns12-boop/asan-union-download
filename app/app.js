@@ -1166,7 +1166,7 @@
       save.disabled = false;
       toast(ok
         ? (isIOS() ? '사진을 준비했어요 — 공유 시트에서 「사진에 저장」을 골라 주세요' : '사진을 저장했어요')
-        : '사진을 불러오지 못했어요.');
+        : '사진을 불러오지 못했어요.(' + (window.__photoSaveError || '?') + ')');
     });
     const saveAll = $('#btnSavePhotos');
     if (saveAll) saveAll.addEventListener('click', async () => {
@@ -1204,9 +1204,9 @@
   async function articlePhotoFile(item, index) {
     try {
       const src = await articlePhotoSrc(item, index);
-      if (!src) return null;
+      if (!src) { window.__photoSaveError = 'no-src'; return null; }
       const response = await fetch(src);
-      if (!response.ok) return null;
+      if (!response.ok) { window.__photoSaveError = 'http-' + response.status; return null; }
       let blob = await response.blob();
       if (!blob.type || blob.type === 'application/octet-stream') {
         blob = new Blob([blob], { type: 'image/jpeg' });
@@ -1214,6 +1214,7 @@
       const ext = (blob.type || '').includes('png') ? 'png' : 'jpg';
       return new File([blob], `${safeFileName(item.title, index)}.${ext}`, { type: blob.type });
     } catch (error) {
+      window.__photoSaveError = String((error && error.name) || '') + ':' + String((error && error.message) || error);
       return null;
     }
   }
