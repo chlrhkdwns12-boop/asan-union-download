@@ -1162,28 +1162,17 @@
     const save = $('#btnSavePhoto');
     if (save) save.addEventListener('click', async () => {
       save.disabled = true;
-      window.__photoSaveError = '';
-      let ok = false;
-      let note = '';
-      try {
-        ok = await saveArticlePhotos(item, [currentSlide()]);
-      } catch (error) {
-        note = ' E:' + String((error && error.message) || error);
-      }
+      const result = await saveArticlePhotos(item, [currentSlide()]);
       save.disabled = false;
-      toast(ok
-        ? (isIOS() ? '사진을 준비했어요 — 공유 시트에서 「사진에 저장」을 골라 주세요' : '사진을 저장했어요')
-        : '실패[' + (window.__photoSaveError || '-') + '] ids=' + mediaIdsOf(item).length + ' idx=' + currentSlide() + note);
+      toast(saveResultMessage(result, 1));
     });
     const saveAll = $('#btnSavePhotos');
     if (saveAll) saveAll.addEventListener('click', async () => {
       saveAll.disabled = true;
       const count = track.children.length;
-      const ok = await saveArticlePhotos(item, Array.from({ length: count }, (_, i) => i));
+      const result = await saveArticlePhotos(item, Array.from({ length: count }, (_, i) => i));
       saveAll.disabled = false;
-      toast(ok
-        ? (isIOS() ? '사진을 준비했어요 — 공유 시트에서 「사진에 저장」을 골라 주세요' : `사진 ${count}장을 저장했어요`)
-        : '사진을 불러오지 못했어요.');
+      toast(saveResultMessage(result, count));
     });
     const copy = $('#btnCopyBody');
     if (copy) copy.addEventListener('click', () => copyArticleBody(item, body));
@@ -1211,9 +1200,9 @@
   async function articlePhotoFile(item, index) {
     try {
       const src = await articlePhotoSrc(item, index);
-      if (!src) { window.__photoSaveError = 'no-src'; return null; }
+      if (!src) return null;
       const response = await fetch(src);
-      if (!response.ok) { window.__photoSaveError = 'http-' + response.status; return null; }
+      if (!response.ok) return null;
       let blob = await response.blob();
       if (!blob.type || blob.type === 'application/octet-stream') {
         blob = new Blob([blob], { type: 'image/jpeg' });
@@ -1221,9 +1210,20 @@
       const ext = (blob.type || '').includes('png') ? 'png' : 'jpg';
       return new File([blob], `${safeFileName(item.title, index)}.${ext}`, { type: blob.type });
     } catch (error) {
-      window.__photoSaveError = String((error && error.name) || '') + ':' + String((error && error.message) || error);
       return null;
     }
+  }
+
+  /** 저장 결과에 따른 안내문 — `shared`(공유 시트) · `downloaded` · `canceled` · `failed`. */
+  function saveResultMessage(result, count) {
+    if (result === 'failed') return '사진을 불러오지 못했어요.';
+    if (result === 'canceled') return '사진 저장을 취소했어요.';
+    if (result === 'shared') {
+      return isIOS()
+        ? '공유 시트에서 「사진에 저장」을 고르면 사진 앱에 저장됩니다'
+        : '공유 시트에서 저장할 곳을 골라 주세요';
+    }
+    return count > 1 ? `사진 ${count}장을 내려받았어요` : '사진을 내려받았어요';
   }
 
   /**
@@ -1236,14 +1236,14 @@
       const file = await articlePhotoFile(item, index);
       if (file) files.push(file);
     }
-    if (!files.length) return false;
-    try {
-      if (navigator.canShare && navigator.canShare({ files })) {
+    if (!files.length) return 'failed';
+    if (navigator.canShare && navigator.canShare({ files })) {
+      try {
         await navigator.share({ files, title: item.title });
-        return true;
+        return 'shared';
+      } catch (error) {
+        if (error && error.name === 'AbortError') return 'canceled';
       }
-    } catch (error) {
-      if (error && error.name === 'AbortError') return false;
     }
     files.forEach((file, order) => {
       setTimeout(() => {
@@ -1257,7 +1257,7 @@
         setTimeout(() => URL.revokeObjectURL(url), 4000);
       }, order * 260);
     });
-    return true;
+    return 'downloaded';
   }
 
   async function copyPlainText(text) {
