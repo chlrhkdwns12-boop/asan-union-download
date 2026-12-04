@@ -1073,6 +1073,244 @@
   }
 
   /* -------------------------------------------------------------- 소식 목록·상세 */
+  /* ------------------------------------------------- v1.2 글 사진 슬라이드·저장·복사 */
+  /* 광준님 지시(2026-12-05): 소식·뉴스 사진을 **좌우로 넘기고**, 폰에 저장(다운로드)하고,
+     본문을 길게 눌러 고르거나 한 번에 복사. 안드로이드 v3.44 와 같은 동작이다. */
+  function articleGallery(item) {
+    const thumbs = thumbsSrc(item);
+    if (!thumbs.length) return '';
+    const many = thumbs.length > 1;
+    return `
+        <div class="hero-slider" id="heroSlider">
+          <div class="track" id="heroTrack">
+            ${thumbs.map((src, i) => `<div class="slide" data-index="${i}"><img src="${esc(src)}" alt="${esc(item.title)} ${i + 1}번째 사진" loading="${i ? 'lazy' : 'eager'}" decoding="async"></div>`).join('')}
+          </div>
+          <span class="hs-count" id="heroCount">1 / ${thumbs.length}</span>
+          ${many ? `<button class="hs-nav prev" id="heroPrev" type="button" aria-label="이전 사진">‹</button>
+          <button class="hs-nav next" id="heroNext" type="button" aria-label="다음 사진">›</button>
+          <span class="hs-dots" id="heroDots">${thumbs.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</span>` : ''}
+        </div>
+        <div class="photo-actions">
+          <button class="btn ghost small" id="btnSavePhoto" type="button">↓ 이 사진 저장</button>
+          ${many ? `<button class="btn ghost small" id="btnSavePhotos" type="button">↓ ${thumbs.length}장 모두 저장</button>` : ''}
+          <button class="btn ghost small" id="btnCopyBody" type="button">⧉ 본문 복사</button>
+        </div>`;
+  }
+
+  function currentSlide() {
+    const track = $('#heroTrack');
+    if (!track) return 0;
+    const width = track.clientWidth || 1;
+    return Math.max(0, Math.min(track.children.length - 1, Math.round(track.scrollLeft / width)));
+  }
+
+  function paintSlide() {
+    const track = $('#heroTrack');
+    if (!track) return;
+    const index = currentSlide();
+    const count = track.children.length;
+    const label = $('#heroCount');
+    if (label) label.textContent = `${index + 1} / ${count}`;
+    const dots = $('#heroDots');
+    if (dots) Array.from(dots.children).forEach((dot, i) => dot.classList.toggle('on', i === index));
+    return index;
+  }
+
+  /** 보이는 장을 고해상도(media 원본)로 바꿔 준다 — 넘겨 보는 동안만, 잠깐 멈추면. */
+  async function upgradeSlide(item, index) {
+    const track = $('#heroTrack');
+    const img = track && track.children[index] && track.children[index].querySelector('img');
+    if (!img || img.dataset.full === '1') return;
+    const src = await articlePhotoSrc(item, index);
+    if (!src) return;
+    const probe = new Image();
+    probe.onload = () => { img.src = src; img.dataset.full = '1'; };
+    probe.src = src;
+  }
+
+  function wireArticleGallery(item, body) {
+    const track = $('#heroTrack');
+    if (!track) return;
+    let raf = 0;
+    let settle = 0;
+    track.addEventListener('scroll', () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const index = paintSlide();
+        clearTimeout(settle);
+        settle = setTimeout(() => upgradeSlide(item, index || 0), 520);
+      });
+    }, { passive: true });
+    paintSlide();
+
+    const step = (direction) => {
+      const width = track.clientWidth || 1;
+      const target = Math.max(0, Math.min(track.children.length - 1, currentSlide() + direction));
+      track.scrollTo({ left: target * width, behavior: 'smooth' });
+    };
+    const prev = $('#heroPrev');
+    if (prev) prev.addEventListener('click', () => step(-1));
+    const next = $('#heroNext');
+    if (next) next.addEventListener('click', () => step(1));
+    Array.from(track.children).forEach((slide, index) => {
+      slide.addEventListener('click', () => openArticleZoom(item, index));
+    });
+
+    const save = $('#btnSavePhoto');
+    if (save) save.addEventListener('click', async () => {
+      save.disabled = true;
+      const ok = await saveArticlePhotos(item, [currentSlide()]);
+      save.disabled = false;
+      toast(ok
+        ? (isIOS() ? '사진을 준비했어요 — 공유 시트에서 「사진에 저장」을 골라 주세요' : '사진을 저장했어요')
+        : '사진을 불러오지 못했어요.');
+    });
+    const saveAll = $('#btnSavePhotos');
+    if (saveAll) saveAll.addEventListener('click', async () => {
+      saveAll.disabled = true;
+      const count = track.children.length;
+      const ok = await saveArticlePhotos(item, Array.from({ length: count }, (_, i) => i));
+      saveAll.disabled = false;
+      toast(ok
+        ? (isIOS() ? '사진을 준비했어요 — 공유 시트에서 「사진에 저장」을 골라 주세요' : `사진 ${count}장을 저장했어요`)
+        : '사진을 불러오지 못했어요.');
+    });
+    const copy = $('#btnCopyBody');
+    if (copy) copy.addEventListener('click', () => copyArticleBody(item, body));
+    // 처음 보이는 장도 잠시 뒤 고해상도로 바꿔 준다(글씨가 선명하게).
+    setTimeout(() => upgradeSlide(item, 0), 700);
+  }
+
+  /** 그 장의 원본 주소 — 서버 사진(media)이 있으면 그것, 없으면 카드 사진. */
+  async function articlePhotoSrc(item, index) {
+    const ids = mediaIdsOf(item);
+    const id = ids[index];
+    const media = id ? await mediaUrl(id) : '';
+    if (media) return media;
+    return thumbsSrc(item)[index] || '';
+  }
+
+  function safeFileName(title, index) {
+    const base = String(title || '조합소식')
+      .replace(/[\\/:*?"<>|\n\r\t]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 36)
+      .replace(/\s/g, '_') || '조합소식';
+    return `${base}_${index + 1}`;
+  }
+
+  /** 사진을 파일로 — 서버 사진(media) 바이트를 그대로 받는다(다시 굽지 않는다). */
+  async function articlePhotoFile(item, index) {
+    try {
+      const src = await articlePhotoSrc(item, index);
+      if (!src) return null;
+      const response = await fetch(src);
+      if (!response.ok) return null;
+      let blob = await response.blob();
+      if (!blob.type || blob.type === 'application/octet-stream') {
+        blob = new Blob([blob], { type: 'image/jpeg' });
+      }
+      const ext = (blob.type || '').includes('png') ? 'png' : 'jpg';
+      return new File([blob], `${safeFileName(item.title, index)}.${ext}`, { type: blob.type });
+    } catch (error) {
+      return null;
+    }
+  }
+
+  /**
+   * 사진 저장 — 아이폰·안드로이드는 **공유 시트**로 넘겨 「사진에 저장」을 고르게 하고,
+   * 공유 시트가 없는 곳(PC 크롬 등)은 파일로 내려받는다.
+   */
+  async function saveArticlePhotos(item, indexes) {
+    const files = [];
+    for (const index of indexes) {
+      const file = await articlePhotoFile(item, index);
+      if (file) files.push(file);
+    }
+    if (!files.length) return false;
+    try {
+      if (navigator.canShare && navigator.canShare({ files })) {
+        await navigator.share({ files, title: item.title });
+        return true;
+      }
+    } catch (error) {
+      if (error && error.name === 'AbortError') return false;
+    }
+    files.forEach((file, order) => {
+      setTimeout(() => {
+        const url = URL.createObjectURL(file);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = file.name;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }, order * 260);
+    });
+    return true;
+  }
+
+  async function copyPlainText(text) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (error) { /* 아래 예전 방식으로 */ }
+    try {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.left = '-9999px';
+      document.body.appendChild(area);
+      area.select();
+      area.setSelectionRange(0, area.value.length);
+      const done = document.execCommand('copy');
+      area.remove();
+      return done;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  async function copyArticleBody(item, body) {
+    const text = [String(item.title || '').trim(), String(body || '').trim()].filter(Boolean).join('\n\n').trim();
+    if (!text) { toast('복사할 글이 없어요.'); return; }
+    const ok = await copyPlainText(text);
+    toast(ok ? '본문을 복사했어요 · 붙여넣기 하세요' : '복사가 안 돼요 — 본문을 길게 눌러 골라 주세요');
+  }
+
+  /* 글 사진 크게 보기 — 좌우로 넘기며 핀치 줌(표 크게 보기와 같은 판을 쓴다). */
+  async function openArticleZoom(item, index) {
+    const thumbs = thumbsSrc(item);
+    if (!thumbs.length) return;
+    const items = thumbs.map((src, i) => ({ src, label: `${i + 1} / ${thumbs.length}`, full: false }));
+    zoom.board = null;
+    zoom.photo = { item };
+    zoom.items = items;
+    zoom.index = Math.max(0, Math.min(items.length - 1, index));
+    $('#zoom').hidden = false;
+    document.body.style.overflow = 'hidden';
+    const tabs = $('#zoomTabs');
+    if (tabs) tabs.hidden = true;
+    $('#zoomPrev').disabled = items.length < 2;
+    $('#zoomNext').disabled = items.length < 2;
+    showZoomItem();
+    hydratePhotoZoom(zoom.index);
+  }
+
+  async function hydratePhotoZoom(index) {
+    if (!zoom.photo) return;
+    const entry = zoom.items[index];
+    if (!entry || entry.full) return;
+    const src = await articlePhotoSrc(zoom.photo.item, index);
+    if (!src) return;
+    entry.src = src;
+    entry.full = true;
+    if (zoom.index === index && !$('#zoom').hidden) showZoomItem();
+  }
+
   function renderNewsList() {
     const items = S.data.news || [];
     view.innerHTML = `
@@ -1095,11 +1333,10 @@
   async function renderNewsDetail(id) {
     const item = (S.data.news || []).find((x) => x.id === id);
     if (!item) { view.innerHTML = '<div class="center">소식을 찾지 못했어요</div>'; return; }
-    const gallery = thumbsSrc(item);
-    const mediaIds = mediaIdsOf(item);
+    const body = item.body || item.summary || '';
     view.innerHTML = `
       <article class="card article" style="margin-top:6px">
-        ${gallery.length ? `<div class="hero"><img id="articlePhoto" src="${esc(gallery[0])}" alt=""></div>` : ''}
+        ${articleGallery(item)}
         <div class="inner">
           <div class="meta">
             <span class="pill ${(NEWS_CATEGORY[item.category] || NEWS_CATEGORY.NOTICE).cls}">${esc((NEWS_CATEGORY[item.category] || NEWS_CATEGORY.NOTICE).label)}</span>
@@ -1107,24 +1344,12 @@
             ${item.place ? `<span>· ${esc(item.place)}</span>` : ''}
           </div>
           <h1>${esc(item.title)}</h1>
-          ${item.summary ? `<p style="margin:0;font-size:13.5px;color:#54658A;line-height:1.7">${esc(item.summary)}</p>` : ''}
-          <div class="body">${esc(item.body || item.summary)}</div>
-          ${mediaIds.length ? '<div id="articleExtra"></div>' : ''}
+          ${item.summary ? `<p class="summary">${esc(item.summary)}</p>` : ''}
+          <div class="body">${esc(body)}</div>
           <p class="hint" style="margin-top:16px">${esc(item.authorName || '노동조합')} · ${esc(dateLabel(item.createdAt))}</p>
         </div>
       </article>`;
-    if (mediaIds.length) {
-      const url = await mediaUrl(mediaIds[0]);
-      if (url) {
-        const photo = $('#articlePhoto');
-        if (photo) photo.src = url;
-        const extra = $('#articleExtra');
-        if (extra && mediaIds.length > 1) {
-          const rest = await Promise.all(mediaIds.slice(1).map((mid) => mediaUrl(mid)));
-          extra.innerHTML = rest.filter(Boolean).map((src) => `<div class="hero" style="margin:14px -17px 0"><img src="${esc(src)}" alt=""></div>`).join('');
-        }
-      }
-    }
+    wireArticleGallery(item, body);
   }
 
   function renderIndustryList() {
@@ -1141,24 +1366,19 @@
   async function renderIndustryDetail(id) {
     const item = (S.data.industry || []).find((x) => x.id === id);
     if (!item) { view.innerHTML = '<div class="center">뉴스를 찾지 못했어요</div>'; return; }
-    const gallery = thumbsSrc(item);
-    const mediaIds = mediaIdsOf(item);
+    const body = item.body || item.summary || '';
     view.innerHTML = `
       <article class="card article" style="margin-top:6px">
-        ${gallery.length ? `<div class="hero"><img id="articlePhoto" src="${esc(gallery[0])}" alt=""></div>` : ''}
+        ${articleGallery(item)}
         <div class="inner">
           <div class="meta"><span class="src" style="font-weight:750;color:#2E6BE0">${esc(item.sourceName || (item.guide ? '이동지원 안내' : '업계 뉴스'))}</span>${item.publishedLabel ? `<span>· ${esc(item.publishedLabel)}</span>` : ''}</div>
           <h1>${esc(item.title)}</h1>
-          ${item.summary ? `<p style="margin:0;font-size:13.5px;color:#54658A;line-height:1.7">${esc(item.summary)}</p>` : ''}
-          <div class="body">${esc(item.body || item.summary)}</div>
+          ${item.summary ? `<p class="summary">${esc(item.summary)}</p>` : ''}
+          <div class="body">${esc(body)}</div>
           ${item.articleUrl ? `<a class="link" href="${esc(String(item.articleUrl).replace(/^http:\/\//i, 'https://'))}" target="_blank" rel="noopener">원문 기사 보기 ↗</a>` : ''}
         </div>
       </article>`;
-    if (mediaIds.length) {
-      const url = await mediaUrl(mediaIds[0]);
-      const photo = $('#articlePhoto');
-      if (url && photo) photo.src = url;
-    }
+    wireArticleGallery(item, body);
   }
 
   /* ------------------------------------------------------------- 시스템 공지 */
@@ -1689,6 +1909,7 @@
     /* v1.1 — 표 전용 상태. 종류(근무표/배차표)는 탭으로만 바꾸고,
        그 안에서 좌우로 밀면 그 종류의 달(2026년 12월 ↔ 2027년 1월)을 넘긴다. */
     board: null,
+    photo: null,
     srcCache: new Map()
   };
 
@@ -1819,10 +2040,13 @@
     if (zoom.items.length < 2) return;
     zoom.index = (zoom.index + direction + zoom.items.length) % zoom.items.length;
     showZoomItem();
+    if (zoom.photo) hydratePhotoZoom(zoom.index);
   }
+
   function closeZoom() {
     $('#zoom').hidden = true;
     zoom.board = null;
+    zoom.photo = null;
     const tabs = $('#zoomTabs');
     if (tabs) tabs.hidden = true;
     document.body.style.overflow = '';
