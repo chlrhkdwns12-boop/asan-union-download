@@ -1162,11 +1162,18 @@
     const save = $('#btnSavePhoto');
     if (save) save.addEventListener('click', async () => {
       save.disabled = true;
-      const ok = await saveArticlePhotos(item, [currentSlide()]);
+      window.__photoSaveError = '';
+      let ok = false;
+      let note = '';
+      try {
+        ok = await saveArticlePhotos(item, [currentSlide()]);
+      } catch (error) {
+        note = ' E:' + String((error && error.message) || error);
+      }
       save.disabled = false;
       toast(ok
         ? (isIOS() ? '사진을 준비했어요 — 공유 시트에서 「사진에 저장」을 골라 주세요' : '사진을 저장했어요')
-        : '사진을 불러오지 못했어요.(' + (window.__photoSaveError || '?') + ')');
+        : '실패[' + (window.__photoSaveError || '-') + '] ids=' + mediaIdsOf(item).length + ' idx=' + currentSlide() + note);
     });
     const saveAll = $('#btnSavePhotos');
     if (saveAll) saveAll.addEventListener('click', async () => {
