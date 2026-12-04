@@ -213,8 +213,10 @@
     return out;
   }
   function mediaIdsOf(item) {
-    const ids = (item && item.photoMediaIds) || [];
-    if (ids.length) return ids.slice();
+    // 서버 문서는 `mediaIds`(앱 뉴스 저장소가 쓰는 이름)를 쓰고, 화면 모델은 `photoMediaIds` 다.
+    // v1.2 — 둘 다 읽는다(여러 장 소식의 둘째 장부터도 원본으로 열리게).
+    const ids = (item && item.photoMediaIds) || (item && item.mediaIds) || [];
+    if (ids && ids.length) return Array.prototype.slice.call(ids);
     if (item && item.photoMediaId) return [item.photoMediaId];
     return [];
   }
