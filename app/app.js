@@ -1087,7 +1087,7 @@
           <div class="track" id="heroTrack">
             ${thumbs.map((src, i) => `<div class="slide" data-index="${i}"><img src="${esc(src)}" alt="${esc(item.title)} ${i + 1}번째 사진" loading="${i ? 'lazy' : 'eager'}" decoding="async"></div>`).join('')}
           </div>
-          <span class="hs-count" id="heroCount">1 / ${thumbs.length}</span>
+          <span class="hs-count" id="heroCount" ${many ? '' : 'hidden'}>1 / ${thumbs.length}</span>
           ${many ? `<button class="hs-nav prev" id="heroPrev" type="button" aria-label="이전 사진">‹</button>
           <button class="hs-nav next" id="heroNext" type="button" aria-label="다음 사진">›</button>
           <span class="hs-dots" id="heroDots">${thumbs.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</span>` : ''}

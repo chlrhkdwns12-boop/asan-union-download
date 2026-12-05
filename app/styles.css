@@ -453,6 +453,7 @@ body.has-install-banner.logged-out .view{padding-bottom:calc(var(--safe-bottom) 
   position:absolute; left:11px; top:11px; padding:4px 9px; border-radius:999px;
   background:rgba(11,18,32,.62); color:#fff; font-size:11px; font-weight:750; letter-spacing:-.01em;
 }
+.hero-slider .hs-count[hidden]{display:none}
 .hero-slider .hs-nav{
   position:absolute; top:50%; transform:translateY(-50%); width:34px; height:34px; border-radius:50%;
   background:rgba(11,18,32,.46); color:#fff; font-size:20px; line-height:1; display:grid; place-items:center;
