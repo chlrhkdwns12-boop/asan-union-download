@@ -177,6 +177,61 @@ svg{width:100%; height:100%; fill:none; stroke:currentColor; stroke-width:1.8; s
 .dots i.on{width:18px; border-radius:3px; background:var(--blue)}
 
 /* 배차표·근무표 */
+/* 2026-12-09 — 제목 오른쪽 빈 자리에 「단체 | 내 근무표」 인라인 전환.
+   규격은 A팀 아이콘 가이드(ICON_GUIDE.md §5·§7) 값 그대로:
+     아이콘 17px(선택 시 채움) · 아이콘↔글자 5px · 글자 12.5px 700(선택 800)
+     알약 높이 30px · 좌우 11px · 그릇 rgba(255,255,255,.55) 안쪽 2px · **터치 44px 이상**
+   폭 380px 미만(아이폰 SE 375·320)이나 관리자 화면처럼 자리가 모자라면 가이드 §5 대로
+   세그먼트가 **제목 아래 줄에 폭 전체(두 칸 절반씩)** 로 내려간다. 어느 쪽이든 44px·12.5px 는 줄이지 않는다. */
+.board-head{display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:10px}
+.board-head-text{flex:1 1 auto; min-width:0}
+.board-title{font-size:16px; font-weight:780; letter-spacing:-.03em}
+.board-sub{font-size:11.5px; color:#6C7B95; margin-top:2px}
+.seg-toggle{flex:0 0 auto; display:flex; align-items:center; justify-content:center; min-height:44px; min-width:44px;
+  padding:0; border-radius:999px; background:rgba(255,255,255,.9); border:1px solid #fff;
+  box-shadow:var(--shadow-soft); white-space:nowrap}
+.seg-toggle .seg-pill{display:flex; align-items:center; gap:5px; height:30px; padding:0 11px;
+  border-radius:999px; font-size:12.5px; font-weight:700; letter-spacing:-.01em; color:#1B5BDF}
+.seg-toggle.on{background:linear-gradient(160deg,#2F7BFA,#1B64F2 62%,#0F53DC); border-color:transparent;
+  box-shadow:0 10px 22px -14px rgba(27,100,242,.95)}
+.seg-toggle.on .seg-pill{color:#fff; font-weight:800}
+.seg-toggle:active{transform:scale(.96)}
+.seg-toggle .seg-ico{width:17px; height:17px; flex:none; display:block}
+.board-hint{margin:9px 2px 0; font-size:11px; color:#8994A8; text-align:center; line-height:1.5}
+/* 내 근무표 패널 */
+.ps-bar{display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px}
+.ps-months{display:flex; gap:7px; flex:1 1 auto}
+.ps-months .chip{min-height:44px; padding:0 14px; font-size:13.5px}
+.ps-months .chip b{font-weight:800}
+.ps-pick{flex:0 0 auto; display:flex; align-items:center; gap:6px; min-height:44px; padding:0 14px;
+  border-radius:999px; font-size:13.5px; font-weight:750; color:#1B4FA8;
+  background:rgba(255,255,255,.9); border:1px solid #fff; box-shadow:var(--shadow-soft)}
+.ps-pick .caret{color:#7C8CA6; font-size:12px}
+.ps-pick-list{display:flex; flex-direction:column; gap:6px; margin-top:12px; max-height:52vh; overflow:auto}
+.ps-pick-row{min-height:48px; padding:0 14px; border-radius:14px; text-align:left; font-size:15px; font-weight:650;
+  background:rgba(255,255,255,.86); border:1px solid #fff; box-shadow:var(--shadow-soft)}
+.ps-pick-row.on{background:linear-gradient(160deg,#3B82F6,#1557D8); color:#fff}
+.ps-body{min-height:120px}
+.ps-state{display:flex; flex-direction:column; align-items:center; gap:10px; padding:26px 14px; text-align:center}
+.ps-state b{font-size:14.5px; letter-spacing:-.02em; color:#12264C}
+.ps-state p{margin:0; font-size:12.5px; color:#6C7B95; line-height:1.6}
+.ps-state .btn{min-height:44px; margin-top:2px}
+.ps-photo{position:relative; display:block; width:100%; border-radius:16px; overflow:hidden;
+  background:#EDF2FE; border:1px solid #fff; box-shadow:var(--shadow-soft)}
+.ps-photo img{display:block; width:100%; height:auto}
+.ps-photo .ps-zoom{position:absolute; right:10px; bottom:10px; padding:8px 12px; border-radius:999px;
+  font-size:12px; font-weight:750; color:#fff; background:rgba(11,18,32,.62)}
+.ps-actions{display:flex; gap:8px; flex-wrap:wrap; margin:0 0 10px}
+.ps-actions .btn{flex:1 1 auto; min-height:44px; font-size:13.5px}
+.ps-note{margin:8px 2px 0; font-size:11px; color:#8994A8; text-align:center}
+/* 폭 380px 미만 — 가이드 §5: 세그먼트를 제목 아래 줄에 폭 전체(두 칸 절반씩)로 내린다 */
+@media (max-width: 339px){
+  .board-head{align-items:flex-start}
+  .seg-toggle{margin-top:2px}
+}
+/* 크게 보기 하단 저장 버튼(개인 근무표일 때만) */
+.zoom-bar button#zoomSave{width:44px; height:44px; font-size:16px; background:rgba(59,116,216,.9)}
+.zoom-bar button#zoomSave[hidden]{display:none}
 .month-chips{display:flex; gap:7px; overflow-x:auto; padding:2px 2px 8px; scrollbar-width:none}
 .month-chips::-webkit-scrollbar{display:none}
 .chip{

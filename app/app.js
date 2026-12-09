@@ -26,7 +26,8 @@
     homePage: 0,
     unsubMessages: null,
     unsubThreads: null,
-    zoom: { scale: 1, x: 0, y: 0, startDist: 0, startScale: 1, startX: 0, startY: 0, startPX: 0, startPY: 0, items: [], index: 0 }
+    zoom: { scale: 1, x: 0, y: 0, startDist: 0, startScale: 1, startX: 0, startY: 0, startPX: 0, startPY: 0, items: [], index: 0 },
+    boardMode: 'group'   // 'group' = 단체 근무표·배차표(기본) · 'mine' = 내 근무표
   };
 
   const RECIPIENTS = [
@@ -245,6 +246,388 @@
     return promise;
   }
 
+  /* --------------------------------------------------------- 내 근무표(개인) 2026-12-09 */
+  /* 「배차표 · 근무표」 카드 안 인라인 「단체 | 내 근무표」 전환.
+     한 사람 · 한 달 = members/{uid}/personal_schedules/{ym} 문서 1장.
+     보관은 **이번 달 + 지난달 두 달**(업로드 스크립트가 두 달만 남긴다).
+     · 개인 근무표는 **언제나 서버에서만** 읽는다(source:'server').
+       기기에 남은 캐시로 남의 근무표가 뜨는 일(공용 기기)을 막는다.
+     · 4상태를 구분한다: loading / ok / missing(그 달 없음) / forbidden·offline(못 불러옴).
+       예전 getDoc() 은 모든 오류를 null 로 삼켜 403 과 '없음'을 구분하지 못했다. */
+  const PS = {
+    mode: 'group',
+    index: 0,            // 0 = 이번 달, 1 = 지난달
+    months: [],
+    status: 'idle',      // idle | loading | ok | missing | forbidden | offline | error
+    error: '',
+    doc: null,
+    url: '',
+    member: null,        // 관리자가 고른 사람 {uid, name} · null 이면 나
+    cache: new Map(),    // 'uid|ym|version' → {url, blob}
+    attempts: 0,
+    token: 0
+  };
+
+  function ymOf(date) {
+    const d = date || new Date();
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1);
+  }
+  function ymShift(ym, delta) {
+    const y = Number(String(ym).slice(0, 4));
+    const m = Number(String(ym).slice(5, 7));
+    const d = new Date(y, m - 1 + delta, 1);
+    return ymOf(d);
+  }
+  function ymLabel(ym) {
+    if (!ym) return '';
+    return Number(String(ym).slice(0, 4)) + '년 ' + Number(String(ym).slice(5, 7)) + '월';
+  }
+  function ymShort(ym) {
+    if (!ym) return '';
+    return Number(String(ym).slice(5, 7)) + '월';
+  }
+  /** 이번 달 + 지난달 — 화면이 오가는 두 달(서버 보관 정책과 같은 두 달). */
+  function psMonths() {
+    const thisMonth = ymOf(new Date());
+    return [
+      { ym: thisMonth, tag: '이번 달' },
+      { ym: ymShift(thisMonth, -1), tag: '지난달' }
+    ];
+  }
+  function psUid() { return PS.member ? PS.member.uid : S.uid; }
+  function psWho() { return PS.member ? PS.member.name : S.name; }
+  function psPath(uid, ym) { return 'members/' + uid + '/personal_schedules/' + ym; }
+  function psKey(uid, ym, version) { return uid + '|' + ym + '|' + version; }
+  function psCurrentMonth() {
+    if (PS.months.length && PS.months[PS.index]) return PS.months[PS.index];
+    return psMonths()[PS.index] || psMonths()[0];
+  }
+
+  /** 서버에서만 읽고, 결과를 상태로 나눠 돌려준다(403 과 '문서 없음'을 구분). */
+  async function readSchedule(uid, ym) {
+    try {
+      const snap = await db.doc(psPath(uid, ym)).get({ source: 'server' });
+      if (!snap.exists) return { state: 'missing' };
+      const data = snap.data() || {};
+      return {
+        state: 'ok',
+        ym: data.ym || ym,
+        version: Number(data.version || 1),
+        sha256: data.sha256 || '',
+        width: Number(data.width || 0),
+        height: Number(data.height || 0),
+        bytes: Number(data.bytes || 0),
+        updatedAt: data.updatedAt || null,
+        photo: snap.get('photo')
+      };
+    } catch (error) {
+      const code = (error && error.code) || '';
+      if (code === 'permission-denied') return { state: 'forbidden' };
+      if (code === 'unavailable' || code === 'deadline-exceeded') return { state: 'offline' };
+      return { state: 'error', message: (error && error.message) || '' };
+    }
+  }
+
+  function psBytes(photo) {
+    if (!photo) return null;
+    try {
+      const bytes = typeof photo.toUint8Array === 'function' ? photo.toUint8Array() : photo;
+      if (bytes instanceof Uint8Array) return bytes;
+      return new Uint8Array(bytes);
+    } catch (error) {
+      return null;
+    }
+  }
+
+  /** 사진 바이트 → 화면 주소(같은 사진은 한 번만 만든다 · 로그아웃 때 해제). */
+  function psUrl(uid, ym, version, bytes) {
+    const key = psKey(uid, ym, version);
+    const hit = PS.cache.get(key);
+    if (hit) return hit.url;
+    const blob = new Blob([bytes], { type: 'image/png' });
+    const url = URL.createObjectURL(blob);
+    PS.cache.set(key, { url: url, blob: blob });
+    return url;
+  }
+
+  function psBlob() {
+    if (!PS.doc) return null;
+    const uid = psUid();
+    const ym = PS.doc.ym || psCurrentMonth().ym;
+    const hit = PS.cache.get(psKey(uid, ym, PS.doc.version));
+    return hit ? hit.blob : null;
+  }
+
+  /** 기기에 남은 개인 근무표 캐시를 지운다(로그아웃·사람 바꿈). */
+  function clearScheduleCache() {
+    PS.cache.forEach((item) => { try { URL.revokeObjectURL(item.url); } catch (error) {} });
+    PS.cache.clear();
+    PS.doc = null; PS.url = ''; PS.status = 'idle'; PS.error = ''; PS.attempts = 0;
+  }
+
+  /** 로그아웃·사람 바꿈 — 이 기기에 남은 Firestore 캐시와 사진 주소를 지운다(공용 기기 보호).
+      개인 근무표는 언제나 서버에서만 읽으므로, 캐시가 남아도 규칙이 막지만
+      기기 안에 남는 흔적 자체를 지운다. 지운 뒤 화면을 새로 연다. */
+  async function wipeLocalData() {
+    clearScheduleCache();
+    PS.months = []; PS.member = null; PS.mode = 'group';
+    S.media.forEach((url) => { try { URL.revokeObjectURL(url); } catch (error) {} });
+    S.media.clear();
+    S.mediaPending.clear();
+    try { await db.terminate(); } catch (error) {}
+    try { if (db.clearPersistence) await db.clearPersistence(); } catch (error) {}
+  }
+
+  async function loadSchedule() {
+    if (!S.uid) return;
+    PS.months = psMonths();
+    if (PS.index >= PS.months.length) PS.index = 0;
+    const uid = psUid();
+    const month = PS.months[PS.index];
+    const token = ++PS.token;
+    PS.status = 'loading'; PS.error = ''; PS.doc = null; PS.url = '';
+    renderScheduleBody();
+    const result = await readSchedule(uid, month.ym);
+    if (token !== PS.token || !S.ready) return;   // 그새 다른 달·다른 사람으로 바뀌었으면 버린다
+    if (result.state === 'ok') {
+      const bytes = psBytes(result.photo);
+      if (!bytes) {
+        PS.status = 'error'; PS.error = '사진을 읽지 못했어요.';
+      } else {
+        PS.doc = result;
+        PS.url = psUrl(uid, result.ym || month.ym, result.version, bytes);
+        PS.status = 'ok';
+        PS.attempts = 0;
+      }
+    } else if (result.state === 'forbidden') {
+      PS.attempts += 1;
+      PS.status = 'forbidden';
+    } else if (result.state === 'offline') {
+      PS.status = 'offline';
+    } else if (result.state === 'missing') {
+      PS.status = 'missing';
+    } else {
+      PS.status = 'error'; PS.error = result.message || '';
+    }
+    renderScheduleBody();
+  }
+
+  /* 「내 근무표」 아이콘 — A팀 디자인(2026-12-09, icons/ic_myschedule_{off,sel}.svg).
+     24 격자 · 선 1.7, 사람 + 달력. 비선택은 **선**, 선택은 **채움**이라 색 없이도 구분된다.
+     아이콘은 `내 근무표` 쪽에만 붙는다(가이드 §1). */
+  const ICON_MY_OFF = '<svg class="seg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    + '<circle cx="5.75" cy="9.30" r="2.75"/>'
+    + '<path d="M2.00,21.40 L2.00,17.70 A3.80,3.80 0 0,1 9.60,17.70 L9.60,21.40" stroke-linecap="butt"/>'
+    + '<path d="M15.30,3.15 V6.60 M19.60,3.15 V6.60" stroke-width="1.95"/>'
+    + '<path d="M14.45,5.10 H20.45 A1.80,1.80 0 0,1 22.25,6.90 V19.60 A1.80,1.80 0 0,1 20.45,21.40 H14.45 A1.80,1.80 0 0,1 12.65,19.60 V6.90 A1.80,1.80 0 0,1 14.45,5.10 Z"/>'
+    + '<path d="M13.50,8.69 H21.40 M13.50,12.92 H21.40 M13.50,17.16 H21.40"/></svg>';
+  const ICON_MY_SEL = '<svg class="seg-ico" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">'
+    + '<path d="M2.15,9.30 a3.60,3.60 0 1,0 7.20,0 a3.60,3.60 0 1,0 -7.20,0 Z"/>'
+    + '<path d="M1.15,21.40 L1.15,17.70 A4.65,4.65 0 0,1 10.45,17.70 L10.45,21.40 Z"/>'
+    + '<path d="M15.30,3.15 V6.60 M19.60,3.15 V6.60" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round"/>'
+    + '<path fill-rule="evenodd" d="M14.45,4.25 H20.45 A2.65,2.65 0 0,1 23.10,6.90 V19.60 A2.65,2.65 0 0,1 20.45,22.25 H14.45 A2.65,2.65 0 0,1 11.80,19.60 V6.90 A2.65,2.65 0 0,1 14.45,4.25 Z M13.50,8.11 H21.40 V9.26 H13.50 Z M13.50,12.35 H21.40 V13.50 H13.50 Z M13.50,16.59 H21.40 V17.74 H13.50 Z"/></svg>';
+
+  /* 2026-12-09 최광준 님 확정 — 양쪽 세그먼트가 아니라 **단일 토글 버튼 하나**.
+       · 비선택(기본) = 단체 배차표·근무표.  아이콘은 파란 **선**, 알약은 흰 바탕.
+       · 누르면 선택 = 내 근무표.          아이콘은 흰 **채움**, 알약은 파란 그라디언트.
+       · 다시 누르면 단체 화면으로 돌아온다. 터치 44px·글자 12.5px 는 그대로. */
+  function boardModeSwitch() {
+    const on = S.boardMode === 'mine';
+    return `
+      <button type="button" class="seg-toggle ${on ? 'on' : ''}" id="btnBoardMode" data-board-mode="toggle"
+              role="switch" aria-checked="${on ? 'true' : 'false'}" aria-label="내 근무표 보기">
+        <span class="seg-pill">${on ? ICON_MY_SEL : ICON_MY_OFF}<span>내 근무표</span></span>
+      </button>`;
+  }
+
+  function groupBoardBody() {
+    const months = scheduleMonths();
+    if (!months.length) return '<div class="empty-note">이번 달 배차표·근무표가 아직 올라오지 않았어요</div>';
+    return `
+      <div class="month-chips" id="monthChips">
+        ${months.map((m, index) => `<button class="chip ${index === months.length - 1 ? 'on' : ''}" data-month="${esc(m.month)}">${esc(m.label || m.month)}</button>`).join('')}
+      </div>
+      <div class="board-grid" id="boardGrid">${boardTiles(months[months.length - 1])}</div>
+      <p class="board-hint">${months.length > 1 ? '좌우로 밀면 달 넘김 · 두 손가락으로 크게 보기' : '손가락 두 개로 벌려 크게 보기'}</p>`;
+  }
+
+  function myScheduleBody() {
+    const months = PS.months.length ? PS.months : psMonths();
+    return `
+      <div class="ps-bar">
+        <div class="ps-months" role="tablist" aria-label="달 고르기">
+          ${months.map((m, index) => `
+            <button type="button" class="chip ${index === PS.index ? 'on' : ''}" data-ps-month="${index}">
+              ${esc(m.tag)} <b>${esc(ymShort(m.ym))}</b>
+            </button>`).join('')}
+        </div>
+        ${S.isAdmin ? `<button class="ps-pick" id="psPick" type="button">
+            <span>${esc(PS.member ? PS.member.name : '조합원 고르기')}</span><span class="caret">▾</span>
+          </button>` : ''}
+      </div>
+      <div class="ps-body" id="psBody">${schedulePanel()}</div>`;
+  }
+
+  function schedulePanel() {
+    const month = psCurrentMonth();
+    const tag = month ? month.tag : '이번 달';
+    const who = PS.member ? psWho() + '님' : '내';
+    if (PS.status === 'idle' || PS.status === 'loading') {
+      return `<div class="ps-state"><div class="spinner"></div><p>근무표를 불러오는 중…</p></div>`;
+    }
+    if (PS.status === 'ok' && PS.doc) {
+      return `
+        <div class="ps-actions">
+          <button class="btn ghost small" id="psSave" type="button">↓ 사진으로 저장</button>
+          <button class="btn ghost small" id="psRetry" type="button">↻ 새로 고침</button>
+        </div>
+        <button class="ps-photo" id="psOpen" type="button" aria-label="${esc(tag)} 근무표 크게 보기">
+          <img src="${esc(PS.url)}" alt="${esc(psWho())} ${esc(tag)} 근무표" decoding="async">
+          <span class="ps-zoom">⤢ 크게 보기</span>
+        </button>
+        <p class="ps-note">${esc(ymLabel(PS.doc.ym || month.ym))} 근무표${PS.member ? ' · ' + esc(PS.member.name) : ''} · v${esc(PS.doc.version)}</p>`;
+    }
+    if (PS.status === 'missing') {
+      return `<div class="ps-state">
+          <b>${esc(tag)} 근무표가 아직 올라오지 않았어요</b>
+          <p>${esc(ymLabel(month.ym))} 근무표가 올라오면 여기 바로 보여요.</p>
+          <button class="btn ghost small" id="psRetry" type="button">↻ 다시 시도</button>
+        </div>`;
+    }
+    if (PS.status === 'forbidden') {
+      return `<div class="ps-state">
+          <b>${esc(who)} 근무표를 열 수 없어요</b>
+          <p>${PS.member ? '관리자 계정으로 다시 들어와 주세요.' : '이 계정에는 근무표 열람 권한이 없어요.'}${PS.attempts >= 3 ? '<br>계속 그렇다면 사무국(041-546-1503)에 알려 주세요.' : ''}</p>
+          <button class="btn ghost small" id="psRetry" type="button">↻ 다시 시도</button>
+        </div>`;
+    }
+    return `<div class="ps-state">
+        <b>근무표를 불러오지 못했어요</b>
+        <p>${PS.status === 'offline' ? '인터넷 연결을 확인해 주세요.' : '잠시 뒤 다시 시도해 주세요.'}</p>
+        <button class="btn ghost small" id="psRetry" type="button">↻ 다시 시도</button>
+      </div>`;
+  }
+
+  /** 패널만 다시 그린다(카드 전체를 다시 그리면 스크롤·포커스가 튄다). */
+  function renderScheduleBody() {
+    const body = $('#psBody');
+    if (body) body.innerHTML = schedulePanel();
+    const bar = view.querySelector('.ps-months');
+    if (bar) {
+      bar.querySelectorAll('[data-ps-month]').forEach((button) => {
+        button.classList.toggle('on', Number(button.dataset.psMonth) === PS.index);
+      });
+    }
+  }
+
+  function setBoardMode(mode) {
+    if (mode !== 'group' && mode !== 'mine') return;
+    if (mode === PS.mode) return;
+    PS.mode = mode;
+    S.boardMode = mode;
+    if (mode === 'mine') {
+      PS.months = psMonths();
+      PS.status = 'idle';
+    }
+    renderHome();
+    if (mode === 'mine') loadSchedule();
+  }
+
+  /** 관리자 — 조합원 이름 목록에서 한 사람. 목록은 이름만, 사진은 고른 1명분만 받는다. */
+  function scheduleMembers() {
+    return (S.data.claims || [])
+      .filter((item) => item && item.uid && item.name)
+      .sort((a, b) => String(a.name).localeCompare(String(b.name), 'ko'));
+  }
+
+  function openSchedulePicker() {
+    if (!S.isAdmin) return;
+    const list = scheduleMembers().filter((item) => item.uid !== S.uid);
+    openSheet(`
+      <div class="grabber"></div>
+      <h2>조합원 근무표 보기</h2>
+      <p>한 사람을 고르면 그 사람 근무표 한 장만 불러옵니다(전원 사진을 미리 받지 않아요).</p>
+      <div class="ps-pick-list">
+        <button class="ps-pick-row ${PS.member ? '' : 'on'}" data-ps-uid="" data-ps-name="${esc(S.name)}">내 근무표 · ${esc(S.name)}</button>
+        ${list.map((item) => `<button class="ps-pick-row ${PS.member && PS.member.uid === item.uid ? 'on' : ''}" data-ps-uid="${esc(item.uid)}" data-ps-name="${esc(item.name)}">${esc(item.name)}</button>`).join('')}
+      </div>
+      <p class="hint" style="margin-top:10px">가입한 조합원만 목록에 보여요. 아직 가입하지 않은 조합원 근무표는 그 사람이 처음 들어올 때 자동으로 연결됩니다.</p>`, (sheet) => {
+      sheet.querySelectorAll('[data-ps-uid]').forEach((button) => {
+        button.addEventListener('click', () => {
+          const uid = button.dataset.psUid;
+          PS.member = uid ? { uid: uid, name: button.dataset.psName } : null;
+          PS.attempts = 0;
+          closeSheet();
+          renderHome();
+          loadSchedule();
+        });
+      });
+    });
+  }
+
+  function openScheduleZoom() {
+    if (!PS.url || !PS.doc) return;
+    zoom.board = null;
+    zoom.photo = null;
+    zoom.schedule = { url: PS.url, blob: psBlob(), ym: PS.doc.ym || psCurrentMonth().ym, name: psWho() };
+    zoom.items = [{ src: PS.url, label: '내 근무표 · ' + ymLabel(zoom.schedule.ym) }];
+    zoom.index = 0;
+    $('#zoom').hidden = false;
+    document.body.style.overflow = 'hidden';
+    const tabs = $('#zoomTabs');
+    if (tabs) tabs.hidden = true;
+    $('#zoomPrev').disabled = true;
+    $('#zoomNext').disabled = true;
+    paintScheduleSave(true);
+    showZoomItem();
+  }
+
+  function paintScheduleSave(on) {
+    const button = $('#zoomSave');
+    if (button) button.hidden = !on;
+  }
+
+  /** 사진 저장 — 아이폰·안드로이드는 공유 시트(「사진에 저장」), PC 는 파일 내려받기. */
+  async function shareOrDownload(files, title) {
+    if (!files.length) return 'failed';
+    if (navigator.canShare && navigator.canShare({ files: files })) {
+      try {
+        await navigator.share({ files: files, title: title || '근무표' });
+        return 'shared';
+      } catch (error) {
+        if (error && error.name === 'AbortError') return 'canceled';
+      }
+    }
+    files.forEach((file, order) => {
+      setTimeout(() => {
+        const url = URL.createObjectURL(file);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = file.name;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      }, order * 260);
+    });
+    return 'downloaded';
+  }
+
+  function psFileName() {
+    const who = PS.member ? PS.member.name : S.name;
+    const ym = (PS.doc && PS.doc.ym) || psCurrentMonth().ym;
+    return '개인근무표_' + who + '_' + ym + '.png';
+  }
+
+  async function saveScheduleImage(button) {
+    const blob = psBlob();
+    if (!blob) { toast('사진을 불러오지 못했어요.'); return; }
+    if (button) button.disabled = true;
+    const result = await shareOrDownload([new File([blob], psFileName(), { type: 'image/png' })], '내 근무표');
+    if (button) button.disabled = false;
+    toast(saveResultMessage(result, 1));
+  }
+
   /* ------------------------------------------------------------------ 로그인 */
   /* ------------------------------------------------------------------ 로그인 */
   /* 광준님 지시(2026-11-26): "아이폰은 그냥 이름만 쓰고 로그인하게" — 카카오 콘솔 설정 없이
@@ -380,8 +763,8 @@
             closeSheet();
             clearLock();
             await auth.signOut().catch(() => {});
-            toast('잠금을 풀었어요.');
-            renderLogin();
+            await wipeLocalData();          /* 다음 사람에게 내 근무표 캐시가 넘어가지 않게 */
+            location.reload();
           });
         });
       });
@@ -572,6 +955,7 @@
       renderLogin('조합원 명단에서 계정을 찾지 못했어요. 사무국(041-546-1503)에 문의해 주세요.');
       return;
     }
+    if (S.uid && S.uid !== user.uid) { clearScheduleCache(); PS.member = null; }
     S.uid = user.uid;
     S.name = member.name || (user.displayName || '조합원');
     S.email = member.email || user.email || '';
@@ -695,7 +1079,6 @@
     const notice = activeNotice();
     const news = (S.data.news || []).slice(0, 8);
     const industry = (S.data.industry || []).slice(0, 3);
-    const months = scheduleMonths();
     const shortcuts = shortcutItems();
 
     return `
@@ -708,19 +1091,14 @@
       </button>` : ''}
 
       <div class="card card-pad">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
-          <div>
-            <div style="font-size:16px;font-weight:780;letter-spacing:-.03em">배차표 · 근무표</div>
-            <div style="font-size:11.5px;color:#6C7B95;margin-top:2px">${months.length ? (months.length > 1 ? '좌우로 밀면 달 넘김 · 두 손가락으로 크게 보기' : '손가락 두 개로 벌려 크게 보기') : '이번 달 표'}</div>
+        <div class="board-head">
+          <div class="board-head-text">
+            <div class="board-title">배차표 · 근무표</div>
+            <div class="board-sub">${S.boardMode === 'mine' ? '이번 달 · 지난달 두 달' : '이번 달 표'}</div>
           </div>
-          ${months.length > 1 ? '<span style="font-size:11px;color:#7C8CA6">◀ 달 넘김 ▶</span>' : ''}
+          ${boardModeSwitch()}
         </div>
-        ${months.length ? `
-          <div class="month-chips" id="monthChips">
-            ${months.map((m, index) => `<button class="chip ${index === months.length - 1 ? 'on' : ''}" data-month="${esc(m.month)}">${esc(m.label || m.month)}</button>`).join('')}
-          </div>
-          <div class="board-grid" id="boardGrid">${boardTiles(months[months.length - 1])}</div>
-        ` : '<div class="empty-note">이번 달 배차표·근무표가 아직 올라오지 않았어요</div>'}
+        <div id="boardCardBody">${S.boardMode === 'mine' ? myScheduleBody() : groupBoardBody()}</div>
       </div>
 
       <div class="sec-head">
@@ -950,6 +1328,26 @@
   }
 
   function bindHome() {
+    // 「내 근무표」 단일 토글(2026-12-09 확정 · 제목 오른쪽 빈 자리)
+    view.querySelectorAll('[data-board-mode="toggle"]').forEach((button) => {
+      button.addEventListener('click', () => setBoardMode(S.boardMode === 'mine' ? 'group' : 'mine'));
+    });
+    // 개인 근무표 카드 — 내용이 다시 그려져도 살아 있게 위임으로 받는다
+    const cardBody = $('#boardCardBody');
+    if (cardBody) {
+      cardBody.addEventListener('click', (event) => {
+        if (event.target.closest('#psPick')) { openSchedulePicker(); return; }
+        if (event.target.closest('#psOpen')) { openScheduleZoom(); return; }
+        const save = event.target.closest('#psSave');
+        if (save) { saveScheduleImage(save); return; }
+        if (event.target.closest('#psRetry')) { loadSchedule(); return; }
+        const monthButton = event.target.closest('[data-ps-month]');
+        if (monthButton) {
+          const index = Number(monthButton.dataset.psMonth);
+          if (index !== PS.index) { PS.index = index; loadSchedule(); }
+        }
+      });
+    }
     const chips = $('#monthChips');
     if (chips) {
       chips.addEventListener('click', (event) => {
@@ -1892,9 +2290,10 @@
           if (S.uid) logAccess('logout');
           clearLock();                       /* 먼저 지운다 — 자동 로그인이 되살리지 않게 */
           S.uid = null; S.ready = false; S.data = {};
+          S.boardMode = 'group'; PS.mode = 'group';
           await auth.signOut().catch(() => {});
-          renderLogin();
-          toast('잠금을 풀었어요.');
+          await wipeLocalData();             /* 공용 기기 — 남의 근무표가 기기에 남지 않게 */
+          location.reload();
         });
       });
     });
@@ -1920,6 +2319,7 @@
        그 안에서 좌우로 밀면 그 종류의 달(2026년 12월 ↔ 2027년 1월)을 넘긴다. */
     board: null,
     photo: null,
+    schedule: null,        // 개인 근무표 크게 보기 — 이때만 저장 버튼이 보인다
     srcCache: new Map()
   };
 
@@ -1998,6 +2398,10 @@
     }, { passive: false });
 
     $('#zoomClose').addEventListener('click', closeZoom);
+    const zoomSave = $('#zoomSave');
+    if (zoomSave) {
+      zoomSave.addEventListener('click', () => saveScheduleImage(zoomSave));
+    }
     $('#zoomPrev').addEventListener('click', () => stepZoom(-1));
     $('#zoomNext').addEventListener('click', () => stepZoom(1));
     const tabs = $('#zoomTabs');
@@ -2057,6 +2461,8 @@
     $('#zoom').hidden = true;
     zoom.board = null;
     zoom.photo = null;
+    zoom.schedule = null;
+    paintScheduleSave(false);
     const tabs = $('#zoomTabs');
     if (tabs) tabs.hidden = true;
     document.body.style.overflow = '';
