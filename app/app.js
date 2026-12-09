@@ -1383,7 +1383,7 @@
         <div class="board-head">
           <div class="board-head-text">
             <div class="board-title">배차표 · 근무표</div>
-            <div class="board-sub">${S.boardMode === 'mine' ? '이번 달 · 지난달 두 달' : '이번 달 표'}</div>
+            <div class="board-sub">${S.boardMode === 'mine' ? '올라온 달 최신순' : '이번 달 표'}</div>
           </div>
           ${boardModeSwitch()}
           ${presenceBadge()}
