@@ -183,15 +183,21 @@ svg{width:100%; height:100%; fill:none; stroke:currentColor; stroke-width:1.8; s
      알약 높이 30px · 좌우 11px · 그릇 rgba(255,255,255,.55) 안쪽 2px · **터치 44px 이상**
    폭 380px 미만(아이폰 SE 375·320)이나 관리자 화면처럼 자리가 모자라면 가이드 §5 대로
    세그먼트가 **제목 아래 줄에 폭 전체(두 칸 절반씩)** 로 내려간다. 어느 쪽이든 44px·12.5px 는 줄이지 않는다. */
-.board-head{display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:10px}
+/* v1.4.3(2026-12-09) — 「내 근무표」 단추가 `ㅣ` 한 획으로 찌그러지던 문제(안드로이드 v3.48 과 같은 증상).
+   규칙: ① 제목·단추·배지는 **각자 쪼개지지 않는 한 덩어리**다(nowrap + shrink 금지 + min-width:max-content).
+         ② 자리가 모자라면 **배지가 다음 줄로** 내려가고 그 줄의 **오른쪽 끝**에 붙는다.
+         ③ 44px 터치·12.5px 글자는 어느 폭에서도 줄이지 않는다. */
+.board-head{display:flex; align-items:center; justify-content:space-between; gap:8px 10px; flex-wrap:wrap; margin-bottom:10px}
 .board-head-text{flex:1 1 auto; min-width:0}
-.board-title{font-size:16px; font-weight:780; letter-spacing:-.03em}
+.board-title{font-size:16px; font-weight:780; letter-spacing:-.03em; word-break:keep-all}
 .board-sub{font-size:11.5px; color:#6C7B95; margin-top:2px}
-.seg-toggle{flex:0 0 auto; display:flex; align-items:center; justify-content:center; min-height:44px; min-width:44px;
+.seg-toggle{flex:0 0 auto; display:flex; align-items:center; justify-content:center; min-height:44px; min-width:max-content;
   padding:0; border-radius:999px; background:rgba(255,255,255,.9); border:1px solid #fff;
   box-shadow:var(--shadow-soft); white-space:nowrap}
-.seg-toggle .seg-pill{display:flex; align-items:center; gap:5px; height:30px; padding:0 11px;
-  border-radius:999px; font-size:12.5px; font-weight:700; letter-spacing:-.01em; color:#1B5BDF}
+.seg-toggle .seg-pill{flex:0 0 auto; display:flex; align-items:center; gap:5px; height:30px; padding:0 11px;
+  border-radius:999px; font-size:12.5px; font-weight:700; letter-spacing:-.01em; color:#1B5BDF; white-space:nowrap}
+/* 글자는 어떤 경우에도 줄을 바꾸거나 잘리지 않는다(아이콘은 flex:none). */
+.seg-toggle .seg-pill > span{white-space:nowrap; flex:0 0 auto}
 .seg-toggle.on{background:linear-gradient(160deg,#2F7BFA,#1B64F2 62%,#0F53DC); border-color:transparent;
   box-shadow:0 10px 22px -14px rgba(27,100,242,.95)}
 .seg-toggle.on .seg-pill{color:#fff; font-weight:800}
@@ -217,7 +223,9 @@ svg{width:100%; height:100%; fill:none; stroke:currentColor; stroke-width:1.8; s
   justify-content:center;
   min-height:44px;      /* 손가락이 닿는 높이 — 보이는 알약은 안쪽 `.p-glass` 가 36px */
   padding:4px 0;        /* 위아래 4px 투명 여백 */
-  margin:-4px 0;        /* 그 8px 만큼은 줄 높이에서 빼 둔다(머리 줄 높이 그대로) */
+  /* 위아래 8px 은 줄 높이에서 빼 두고(머리 줄 높이 그대로), 왼쪽은 auto —
+     v1.4.3 부터 **다음 줄로 내려가면 그 줄의 오른쪽 끝**에 붙는다. */
+  margin:-4px 0 -4px auto;
   background:none;
   border:0;
   color:#0B1220;
@@ -264,7 +272,9 @@ svg{width:100%; height:100%; fill:none; stroke:currentColor; stroke-width:1.8; s
 }
 .presence:active .p-glass{transform:scale(.94)}
 .presence .p-rows{display:flex; flex-direction:column; justify-content:center}
-.presence .p-row{display:flex; align-items:center; gap:3px; line-height:14px; padding:0; border:0; min-height:0}
+.presence .p-row{display:flex; align-items:center; gap:3px; line-height:14px; padding:0; border:0; min-height:0; white-space:nowrap}
+/* v1.4.3 — 「접속」·「1명」이 좁은 폭에서 줄을 바꾸지 않게(배지가 세로로 길어지던 문제) */
+.presence .p-row > *{flex:0 0 auto}
 .presence .p-lab{font-size:10px; font-weight:600; color:#525D6B; letter-spacing:-.01em; line-height:14px}
 .presence .p-num{font-size:11.5px; font-weight:700; color:#0B1220; font-variant-numeric:tabular-nums; line-height:14px}
 /* 점은 **접속 줄** 높이에 앉는다(목업 2026-12-09 · 두 줄 36px 기준 8px).
@@ -349,10 +359,12 @@ svg{width:100%; height:100%; fill:none; stroke:currentColor; stroke-width:1.8; s
 .ps-photo{position:relative; display:block; width:100%; border-radius:16px; overflow:hidden;
   background:#EDF2FE; border:1px solid #fff; box-shadow:var(--shadow-soft)}
 .ps-photo img{display:block; width:100%; height:auto}
-.ps-photo .ps-zoom{position:absolute; right:10px; bottom:10px; padding:8px 12px; border-radius:999px;
-  font-size:12px; font-weight:750; color:#fff; background:rgba(11,18,32,.62)}
-.ps-actions{display:flex; gap:8px; flex-wrap:wrap; margin:0 0 10px}
-.ps-actions .btn{flex:1 1 auto; min-height:44px; font-size:13.5px}
+.ps-photo .ps-zoom{position:absolute; right:10px; bottom:10px; max-width:calc(100% - 20px); padding:8px 12px;
+  border-radius:999px; font-size:12px; font-weight:750; color:#fff; background:rgba(11,18,32,.62);
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.ps-actions{display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-start; margin:0 0 10px;
+  padding-right:var(--card-actions-safe, 0px)}
+.ps-actions .btn{flex:1 1 auto; min-height:44px; font-size:13.5px; min-width:0; max-width:100%; white-space:nowrap}
 .ps-note{margin:8px 2px 0; font-size:11px; color:#8994A8; text-align:center}
 /* 폭이 모자라면(380px 미만) — **「내 근무표」 버튼이 다음 줄로** 내려간다.
    실측(2026-12-09 크로미움 · 카드 안쪽 폭 = 화면 - 66px):

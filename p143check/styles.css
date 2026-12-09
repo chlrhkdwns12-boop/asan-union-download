@@ -218,14 +218,14 @@ svg{width:100%; height:100%; fill:none; stroke:currentColor; stroke-width:1.8; s
 .presence{
   flex:0 0 auto;
   align-self:center;
-  /* v1.4.3 — 다음 줄로 내려갔을 때 그 줄의 오른쪽 끝에 붙는다(제목 아래 왼쪽에 떠 보이지 않게). */
-  margin-left:auto;   /* 줄 높이는 그대로 — 아래 `.presence` 의 margin:-4px 0 이 위아래를 잡는다 */
   display:inline-flex;
   align-items:center;
   justify-content:center;
   min-height:44px;      /* 손가락이 닿는 높이 — 보이는 알약은 안쪽 `.p-glass` 가 36px */
   padding:4px 0;        /* 위아래 4px 투명 여백 */
-  margin:-4px 0;        /* 그 8px 만큼은 줄 높이에서 빼 둔다(머리 줄 높이 그대로) */
+  /* 위아래 8px 은 줄 높이에서 빼 두고(머리 줄 높이 그대로), 왼쪽은 auto —
+     v1.4.3 부터 **다음 줄로 내려가면 그 줄의 오른쪽 끝**에 붙는다. */
+  margin:-4px 0 -4px auto;
   background:none;
   border:0;
   color:#0B1220;
