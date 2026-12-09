@@ -147,11 +147,23 @@
       getCollection('system_notices').then((v) => { S.data.systemNotices = sortSystem(v); }),
       getCollection('union_guides').then((v) => { S.data.guides = v.sort((a, b) => (a.order || 0) - (b.order || 0)); }),
       getCollection('name_claims').then((v) => { S.data.claims = v; }),
-      getCollection('presence').then((v) => { S.data.presence = v; }),
+      loadPresence(),
       loadSuggestions(),
       loadThreads()
     ];
     await Promise.allSettled(jobs);
+  }
+
+  /** 접속 신호(presence) — 읽지 못하면 `null` 로 둔다.
+      `[]`(아무도 안 켜 있다)와 `null`(못 읽었다)을 구분해야 배지가 거짓말을 안 한다:
+      못 읽었을 때는 점·접속 줄을 빼고 가입 줄만 그린다. */
+  async function loadPresence() {
+    try {
+      const snap = await db.collection('presence').get();
+      S.data.presence = snap.docs.map((doc) => Object.assign({ id: doc.id }, doc.data()));
+    } catch (error) {
+      S.data.presence = null;
+    }
   }
 
   function sortNews(items) {
@@ -440,6 +452,129 @@
       </button>`;
   }
 
+  /* ------------------------------------------------- 「접속 · 가입」 유리 배지(A안) 2026-12-09
+     광준님 확정 — 흰 유리 알약 · 숫자 11.5px · 라벨 10px · 높이 36px(두 줄) / 30px(가입만).
+     규격은 A팀 `presence-badge.css`(BADGE_GUIDE.md 와 1:1) 그대로이고, HTML 구조도 그 문서의
+     예시와 같다 — 아이콘 없이 점 · 두 줄 · `›` 만.
+     v1.4.1(2026-12-09 A팀 결정) — **터치 영역만 44px** 로 넓혔다. 보이는 알약은 그대로 36px(가입만
+     30px)이고, 그 알약을 `.p-glass` 로 한 겹 감싸 버튼(`.presence`)이 위아래 4px 씩 투명하게 더 받는다.
+       · 접속 = 3분 창 안의 접속 신호(presence), 가입 = `app_config/member_stats.registeredCount`.
+       · 접속을 못 읽었으면(아직 안 왔거나 권한 오류) 점과 접속 줄을 빼고 가입 줄 하나(30px)만.
+       · 접속 0명이면 점이 회색 테두리로 바뀌고 **가입 수가 파랑**이 된다(0명은 회색).
+       · 숫자를 하나도 못 읽으면 배지 자체를 그리지 않는다(0명으로 잘못 말하지 않는다). */
+  function presenceCounts() {
+    const uids = onlineUids();
+    const online = uids === null ? null : uids.size;
+
+    let total = null;
+    const stats = S.data.memberStats || {};
+    const statCount = Number(stats.registeredCount);
+    if (Number.isFinite(statCount) && statCount > 0) {
+      total = statCount;
+    } else if (Array.isArray(S.data.claims) && S.data.claims.length) {
+      // 서버 숫자(member_stats)를 못 읽었을 때만 — 이름 명단으로 센다(내가 없으면 +1).
+      const named = new Set(S.data.claims
+        .filter((item) => item && item.uid)
+        .map((item) => String(item.uid)));
+      if (named.size && S.uid && !named.has(String(S.uid))) named.add(String(S.uid));
+      total = named.size || null;
+    }
+    return { online: online, total: total };
+  }
+
+  /** 배지만 **자리에서** 다시 그린다 — 홈 전체를 다시 그리지 않아 스크롤·시트가 흔들리지 않는다. */
+  function paintPresenceBadge() {
+    const el = $('#presenceBadge');
+    if (!el) return;
+    const holder = document.createElement('div');
+    holder.innerHTML = presenceBadge().trim();
+    const next = holder.firstElementChild;
+    if (!next) { el.remove(); return; }
+    el.replaceWith(next);
+    next.addEventListener('click', openPresenceSheet);
+  }
+
+  function presenceBadge() {
+    const counts = presenceCounts();
+    if (counts.online === null && counts.total === null) return '';
+    const rows = [];
+    if (counts.online !== null) {
+      rows.push(`<span class="p-row"><b class="p-lab">접속</b><b class="p-num" id="pOnline">${counts.online}명</b></span>`);
+    }
+    if (counts.total !== null) {
+      rows.push(`<span class="p-row"><b class="p-lab">가입</b><b class="p-num" id="pTotal">${counts.total}명</b></span>`);
+    }
+    const offline = counts.online === 0;
+    const totalOnly = counts.online === null;
+    const label = (counts.online !== null ? '접속 ' + counts.online + '명' : '')
+      + (counts.online !== null && counts.total !== null ? ' · ' : '')
+      + (counts.total !== null ? '가입 ' + counts.total + '명' : '');
+    // 버튼(터치 44px) 안에 보이는 알약 `.p-glass`(36px / 30px) — 손가락이 닿는 자리와
+    // 보이는 유리 알약을 분리한다(알약 모양·높이는 A팀 시안 그대로).
+    return `
+      <button type="button" class="presence ${offline ? 'is-offline' : ''} ${totalOnly ? 'is-total-only' : ''}"
+              id="presenceBadge" aria-label="${label} · 명단 보기">
+        <span class="p-glass">
+          ${counts.online === null ? '' : '<span class="p-dot" aria-hidden="true"></span>'}
+          <span class="p-rows">${rows.join('')}</span>
+          <span class="p-chev" aria-hidden="true"></span>
+        </span>
+      </button>`;
+  }
+
+  /** 배지를 누르면 명단 시트 — 접속 중인 이름 먼저, 이어서 가입한 이름 전부(누르면 1:1 톡). */
+  function openPresenceSheet() {
+    const counts = presenceCounts();
+    const online = onlineUids() || new Set();
+    const claims = (S.data.claims || []).filter((item) => item && item.uid && item.name);
+    const seen = new Set();
+    const people = [];
+    claims.forEach((item) => {
+      const uid = String(item.uid);
+      if (uid === String(S.uid)) {
+        if (seen.has(uid)) return;
+        seen.add(uid);
+        people.push({ uid: uid, name: String(item.name), me: true, online: online.has(uid) });
+        return;
+      }
+      if (seen.has(uid)) return;
+      seen.add(uid);
+      people.push({ uid: uid, name: String(item.name), me: false, online: online.has(uid) });
+    });
+    // 내 이름이 명단에 아직 없어도(이름 잠금 전) 맨 위에 나로 선다.
+    if (S.uid && !seen.has(String(S.uid))) {
+      people.unshift({ uid: String(S.uid), name: S.name, me: true, online: online.has(String(S.uid)) });
+    }
+    people.sort((a, b) => {
+      if (a.online !== b.online) return a.online ? -1 : 1;
+      return String(a.name).localeCompare(String(b.name), 'ko');
+    });
+    const rows = people.map((person) => {
+      const tag = person.me ? '<span class="pill mine">나</span>' : '';
+      const live = person.online ? '<span class="presence-tag">접속 중</span>' : '';
+      if (person.me) {
+        return `<div class="row"><span class="left"><h3>${esc(person.name)} ${tag}</h3><p>지금 이 기기</p></span>${live}</div>`;
+      }
+      return `<button type="button" class="row" data-presence-chat="${esc(person.uid)}" data-name="${esc(person.name)}">
+        <span class="left"><h3>${esc(person.name)}</h3><p>${person.online ? '지금 접속 중 · 눌러서 1:1 톡' : '눌러서 1:1 톡'}</p></span>
+        <span class="right">${live}<span class="arrow">›</span></span>
+      </button>`;
+    }).join('');
+    openSheet(`
+      <div class="grabber"></div>
+      <h2>조합원 명단</h2>
+      <p>${counts.online !== null ? '지금 접속 ' + counts.online + '명 · ' : ''}${counts.total !== null ? '가입 ' + counts.total + '명' : ''}</p>
+      <div class="ps-pick-list">${rows || '<div class="empty-note">아직 이름이 올라온 조합원이 없어요</div>'}</div>
+      <p class="hint" style="margin-top:10px">3분 안에 앱을 연 조합원을 「접속 중」으로 세요. 이름을 누르면 1:1 톡이 열립니다.</p>`, (sheet) => {
+      sheet.querySelectorAll('[data-presence-chat]').forEach((button) => {
+        button.addEventListener('click', () => {
+          closeSheet();
+          openThreadWith(button.dataset.presenceChat, button.dataset.name);
+        });
+      });
+    });
+  }
+
   function groupBoardBody() {
     const months = scheduleMonths();
     if (!months.length) return '<div class="empty-note">이번 달 배차표·근무표가 아직 올라오지 않았어요</div>';
@@ -653,6 +788,7 @@
     view.classList.add('no-tab');
     $('#btnShare').classList.add('hidden');
     $('#btnRefresh').classList.add('hidden');
+    $('#btnMe').classList.add('hidden');
     const lock = readLock();
     view.innerHTML = `
       <section class="login">
@@ -911,6 +1047,7 @@
     view.classList.add('no-tab');
     $('#btnShare').classList.add('hidden');
     $('#btnRefresh').classList.add('hidden');
+    $('#btnMe').classList.add('hidden');
     view.innerHTML = `
       <section class="login">
         <div class="login-hero">
@@ -969,6 +1106,7 @@
     view.classList.remove('no-tab');
     $('#btnShare').classList.remove('hidden');
     $('#btnRefresh').classList.remove('hidden');
+    $('#btnMe').classList.remove('hidden');
     $('#btnMe').textContent = S.name.slice(-1) || '조';
     await loadAll();
     logAccess('login');
@@ -988,18 +1126,27 @@
   }
 
   let presenceTimer = null;
+  let presenceRefreshTimer = null;
   function startPresence() {
     const beat = () => {
-      if (!S.uid) return;
-      db.collection('presence').doc(S.uid).set({
+      if (!S.uid) return Promise.resolve();
+      return db.collection('presence').doc(S.uid).set({
         online: document.visibilityState === 'visible',
         lastSeenAt: firebase.firestore.FieldValue.serverTimestamp()
       }).catch(() => {});
     };
-    beat();
+    // 내 신호를 먼저 남기고 → 접속 명단을 다시 읽어 배지 숫자만 갈아 끼운다.
+    const refresh = () => beat().then(() => loadPresence()).then(paintPresenceBadge).catch(() => {});
+    beat().then(loadPresence).then(paintPresenceBadge).catch(() => {});
     clearInterval(presenceTimer);
+    clearInterval(presenceRefreshTimer);
     presenceTimer = setInterval(beat, 60 * 1000);
-    document.addEventListener('visibilitychange', beat);
+    // 3분마다 — 접속 인원은 3분 창으로 세므로 이보다 자주 읽을 이유가 없다(무료 요금제 읽기 절약).
+    presenceRefreshTimer = setInterval(refresh, 3 * 60 * 1000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') refresh();
+      else beat();
+    });
   }
 
   /* ------------------------------------------------------------------- 라우터 */
@@ -1097,6 +1244,7 @@
             <div class="board-sub">${S.boardMode === 'mine' ? '이번 달 · 지난달 두 달' : '이번 달 표'}</div>
           </div>
           ${boardModeSwitch()}
+          ${presenceBadge()}
         </div>
         <div id="boardCardBody">${S.boardMode === 'mine' ? myScheduleBody() : groupBoardBody()}</div>
       </div>
@@ -1302,13 +1450,21 @@
     return glyphs[icon] || '↗';
   }
 
-  function onlineCount() {
-    const list = S.data.presence || [];
+  /** 지금 접속 중인 조합원의 uid — **접속 신호를 못 읽었으면 `null`**(0명과 다르다). */
+  function onlineUids() {
+    if (!Array.isArray(S.data.presence)) return null;
     const now = Date.now();
-    return list.filter((item) => {
-      const at = toDate(item.lastSeenAt);
-      return item.online === true && at && now - at.getTime() < 3 * 60 * 1000;
-    }).length;
+    return new Set(S.data.presence
+      .filter((item) => {
+        const at = toDate(item.lastSeenAt);
+        return item.online === true && at && now - at.getTime() < 3 * 60 * 1000;
+      })
+      .map((item) => String(item.uid || item.id)));
+  }
+
+  function onlineCount() {
+    const uids = onlineUids();
+    return uids === null ? 0 : uids.size;
   }
 
   // v1.1 — 표 카드의 달 고르기(칩을 눌러도, 카드를 좌우로 밀어도 이 함수 하나로 바뀐다).
@@ -1332,6 +1488,9 @@
     view.querySelectorAll('[data-board-mode="toggle"]').forEach((button) => {
       button.addEventListener('click', () => setBoardMode(S.boardMode === 'mine' ? 'group' : 'mine'));
     });
+    // 「접속 · 가입」 유리 배지 — 누르면 조합원 명단 시트(접속 중 먼저).
+    const presence = $('#presenceBadge');
+    if (presence) presence.addEventListener('click', openPresenceSheet);
     // 개인 근무표 카드 — 내용이 다시 그려져도 살아 있게 위임으로 받는다
     const cardBody = $('#boardCardBody');
     if (cardBody) {
@@ -2286,6 +2445,7 @@
           closeSheet();
           if (S.unsubMessages) { try { S.unsubMessages(); } catch (e) {} }
           if (presenceTimer) clearInterval(presenceTimer);
+          if (presenceRefreshTimer) clearInterval(presenceRefreshTimer);
           if (S.uid) db.collection('presence').doc(S.uid).set({ online: false, lastSeenAt: firebase.firestore.FieldValue.serverTimestamp() }).catch(() => {});
           if (S.uid) logAccess('logout');
           clearLock();                       /* 먼저 지운다 — 자동 로그인이 되살리지 않게 */

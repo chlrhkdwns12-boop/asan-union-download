@@ -197,6 +197,130 @@ svg{width:100%; height:100%; fill:none; stroke:currentColor; stroke-width:1.8; s
 .seg-toggle.on .seg-pill{color:#fff; font-weight:800}
 .seg-toggle:active{transform:scale(.96)}
 .seg-toggle .seg-ico{width:17px; height:17px; flex:none; display:block}
+
+/* 「접속 · 가입」 유리 배지 — A안(흰 유리 알약 · 2026-12-09 A팀 확정본).
+   A팀 `presence-badge.css`(BADGE_GUIDE.md 와 1:1)의 **값을 하나도 바꾸지 않고** 옮겼다.
+   다만 앱에 이미 있는 `.row`(목록 한 줄 · padding 13px 11px · 높이 40px)와 이름이 겹쳐서
+   배지 안쪽 이름만 `p-` 를 붙였다(`.p-row` · `.p-lab` · `.p-num` · `.p-dot` · `.p-chev`).
+     · 높이 36px(두 줄) / 30px(가입 줄만) · 좌우 7px · 점 6px · 라벨 10px · 숫자 11.5px
+     · 유리 = 흰색 94% → 연한 블루 78% 세로 그라디언트 + 테두리(위 흰색 → 아래 블루 26%)
+              + 위쪽 광택 + 밑면 그늘 + 그림자(rgba(27,100,242,.15))
+   v1.4.1(2026-12-09 A팀 결정) — **터치 영역만 44px**. 보이는 알약은 그대로 36px(가입 줄만 30px)이고
+   알약을 `.p-glass` 로 감싸 버튼이 위아래 4px 씩 투명하게 더 받는다(4 + 36 + 4 = 44).
+   `margin:-4px 0` 은 그 투명한 8px 이 **카드 머리 줄 높이를 밀지 않게** 하는 장치다 —
+   배지가 차지하는 자리는 36px 때와 똑같고, 손가락이 닿는 자리만 바깥으로 넓어진다. */
+.presence{
+  flex:0 0 auto;
+  align-self:center;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-height:44px;      /* 손가락이 닿는 높이 — 보이는 알약은 안쪽 `.p-glass` 가 36px */
+  padding:4px 0;        /* 위아래 4px 투명 여백 */
+  margin:-4px 0;        /* 그 8px 만큼은 줄 높이에서 빼 둔다(머리 줄 높이 그대로) */
+  background:none;
+  border:0;
+  color:#0B1220;
+  font-family:inherit;
+  -webkit-tap-highlight-color:transparent;
+  cursor:pointer;
+}
+.presence .p-glass{
+  position:relative;
+  isolation:isolate;
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  min-height:36px;      /* 보이는 유리 알약 높이(두 줄) — A팀 시안 값 그대로 */
+  padding:0 7px;
+  border:1px solid transparent;
+  border-radius:999px;
+  background:linear-gradient(180deg,
+      rgba(255,255,255,.94) 0%,
+      rgba(239,246,255,.87) 52%,
+      rgba(222,237,255,.78) 100%);
+  background-clip:padding-box;
+  -webkit-backdrop-filter:blur(14px) saturate(1.15);
+  backdrop-filter:blur(14px) saturate(1.15);
+  box-shadow:
+    0 2px 6px rgba(27,100,242,.15),
+    0 1px 1px rgba(11,18,32,.05),
+    inset 0 1px 0 rgba(255,255,255,.92),
+    inset 0 -1px 0 rgba(11,18,32,.05);
+  transition:transform .12s ease;
+}
+.presence .p-glass::before{
+  content:"";
+  position:absolute;
+  inset:0;
+  border-radius:inherit;
+  padding:1px;
+  background:linear-gradient(135deg, #FFFFFF 0%, rgba(255,255,255,.62) 55%, rgba(27,100,242,.26) 100%);
+  -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite:xor;
+  mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite:exclude;
+  pointer-events:none;
+}
+.presence:active .p-glass{transform:scale(.94)}
+.presence .p-rows{display:flex; flex-direction:column; justify-content:center}
+.presence .p-row{display:flex; align-items:center; gap:3px; line-height:14px; padding:0; border:0; min-height:0}
+.presence .p-lab{font-size:10px; font-weight:600; color:#525D6B; letter-spacing:-.01em; line-height:14px}
+.presence .p-num{font-size:11.5px; font-weight:700; color:#0B1220; font-variant-numeric:tabular-nums; line-height:14px}
+/* 점은 **접속 줄** 높이에 앉는다(목업 2026-12-09 · 두 줄 36px 기준 8px).
+   A팀 CSS 는 가운데 정렬이었지만, 목업·그림 생성기(build_badge.py `_draw_ac`)는 점을 접속 줄에
+   맞췄고, 점의 뜻이 「접속 신호」라 그쪽이 맞다. 안드로이드 Compose 도 같은 자리로 맞췄다. */
+.presence .p-dot{
+  align-self:flex-start;
+  margin-top:8px;
+  width:6px; height:6px; border-radius:50%;
+  background:#22C55E;
+  box-shadow:0 0 0 2px rgba(34,197,94,.22), 0 1px 0 rgba(255,255,255,.85) inset;
+  position:relative;
+}
+.presence .p-dot::after{
+  content:""; position:absolute; left:1px; top:1px;
+  width:2px; height:2px; border-radius:50%;
+  background:rgba(255,255,255,.85);
+}
+@media (prefers-reduced-motion: no-preference){
+  .presence .p-dot{animation:presence-breath 2600ms ease-in-out infinite}
+}
+@keyframes presence-breath{
+  0%, 100%{box-shadow:0 0 0 1px rgba(34,197,94,.16), 0 1px 0 rgba(255,255,255,.85) inset}
+  50%{box-shadow:0 0 0 3px rgba(34,197,94,.30), 0 1px 0 rgba(255,255,255,.85) inset}
+}
+.presence .p-chev{
+  width:4px; height:6px; margin-left:2px;
+  border-right:1.5px solid rgba(76,109,166,.90);
+  border-top:1.5px solid rgba(76,109,166,.90);
+  transform:rotate(45deg);
+  transform-origin:50% 50%;
+}
+/* 접속 0명 — 점이 「회색 테두리」로 바뀌고 가입 수가 파랑(주인공)이 된다 */
+.presence.is-offline .p-dot{
+  background:rgba(255,255,255,.82);
+  box-shadow:0 0 0 1px #98A2B0 inset;
+  animation:none;
+}
+.presence.is-offline .p-dot::after{display:none}
+.presence.is-offline .p-row:first-child .p-num{color:#525D6B}
+.presence.is-offline .p-row:last-child .p-num{color:#0F53DC}
+/* 접속을 못 읽었을 때 — 가입 줄만 남기고 알약을 낮춘다(터치 영역은 44px 그대로) */
+.presence.is-total-only .p-glass{min-height:30px}
+.presence.is-total-only .p-row:first-child:not(:last-child){display:none}
+/* backdrop-filter 가 없는 브라우저(구형 안드로이드 웹뷰 등)는 조금 더 불투명하게 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))){
+  .presence .p-glass{
+    background:linear-gradient(180deg,
+        rgba(255,255,255,.97) 0%,
+        rgba(240,247,255,.94) 55%,
+        rgba(226,240,255,.90) 100%);
+  }
+}
+/* 명단 시트의 「접속 중」 꼬리표 */
+.presence-tag{flex:none; padding:3px 8px; border-radius:999px; font-size:10.5px; font-weight:750;
+  color:#15803D; background:rgba(34,197,94,.14); border:1px solid rgba(34,197,94,.22)}
 .board-hint{margin:9px 2px 0; font-size:11px; color:#8994A8; text-align:center; line-height:1.5}
 /* 내 근무표 패널 */
 .ps-bar{display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px}
@@ -224,10 +348,25 @@ svg{width:100%; height:100%; fill:none; stroke:currentColor; stroke-width:1.8; s
 .ps-actions{display:flex; gap:8px; flex-wrap:wrap; margin:0 0 10px}
 .ps-actions .btn{flex:1 1 auto; min-height:44px; font-size:13.5px}
 .ps-note{margin:8px 2px 0; font-size:11px; color:#8994A8; text-align:center}
-/* 폭 380px 미만 — 가이드 §5: 세그먼트를 제목 아래 줄에 폭 전체(두 칸 절반씩)로 내린다 */
-@media (max-width: 339px){
-  .board-head{align-items:flex-start}
-  .seg-toggle{margin-top:2px}
+/* 폭이 모자라면(380px 미만) — **「내 근무표」 버튼이 다음 줄로** 내려간다.
+   실측(2026-12-09 크로미움 · 카드 안쪽 폭 = 화면 - 66px):
+     · 한 줄에 다 들어가는 최소 폭 = 365px (제목 101px + 토글 96px + 배지 80px + 간격 20px)
+       → 375·360·320 에서는 제목이 밀리거나 배지가 다음 줄로 떨어져 버린다.
+     · 380px 부터는 제목 칸에 15px 여유가 남는다(아이폰 글꼴이 조금 넓어도 안전).
+   그래서 380px 미만은 격자로 바꿔 첫 줄에 「제목 · 배지」, 둘째 줄 오른쪽에 「내 근무표」를 둔다.
+   (A팀 아이콘 가이드 §5 의 「폭 380px 미만이면 세그먼트가 제목 아래 줄로」 그대로다.
+    44px 터치·12.5px 글자는 어느 쪽에서도 줄이지 않는다.) */
+@media (max-width: 379px){
+  .board-head{
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    align-items:center;
+    column-gap:10px;
+    row-gap:8px;
+  }
+  .board-head-text{grid-column:1; grid-row:1; min-width:0}
+  .presence{grid-column:2; grid-row:1; justify-self:end}
+  .seg-toggle{grid-column:2; grid-row:2; justify-self:end; margin-top:0}
 }
 /* 크게 보기 하단 저장 버튼(개인 근무표일 때만) */
 .zoom-bar button#zoomSave{width:44px; height:44px; font-size:16px; background:rgba(59,116,216,.9)}
