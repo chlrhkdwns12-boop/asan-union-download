@@ -364,7 +364,7 @@ svg{width:100%; height:100%; fill:none; stroke:currentColor; stroke-width:1.8; s
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
 .ps-actions{display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-start; margin:0 0 10px;
   padding-right:var(--card-actions-safe, 0px)}
-.ps-actions .btn{flex:1 1 auto; min-height:44px; font-size:13.5px; min-width:0; max-width:100%; white-space:nowrap}
+.ps-actions .btn{flex:1 1 auto; min-height:44px; font-size:13.5px; min-width:max-content; max-width:100%; white-space:nowrap}
 .ps-note{margin:8px 2px 0; font-size:11px; color:#8994A8; text-align:center}
 /* 폭이 모자라면(380px 미만) — **「내 근무표」 버튼이 다음 줄로** 내려간다.
    실측(2026-12-09 크로미움 · 카드 안쪽 폭 = 화면 - 66px):
