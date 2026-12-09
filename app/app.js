@@ -261,15 +261,20 @@
   /* --------------------------------------------------------- 내 근무표(개인) 2026-12-09 */
   /* 「배차표 · 근무표」 카드 안 인라인 「단체 | 내 근무표」 전환.
      한 사람 · 한 달 = members/{uid}/personal_schedules/{ym} 문서 1장.
-     보관은 **이번 달 + 지난달 두 달**(업로드 스크립트가 두 달만 남긴다).
+     v1.4.2 — 달 칸을 날짜로 만들지 않는다. 단체 배차표·근무표처럼 **서버에 실제로 올라와 있는 달**을
+     최신 달부터 보여 준다(11월처럼 없는 달은 칸이 없고, 2월·3월이 쌓이면 칸도 늘어난다).
+     달 목록은 `app_config/personal_months`(업로드가 남기는 색인) 한 문서만 읽는다 — 앱이 문서를
+     `list` 로 훑으면 문서마다 사진(약 450KB)까지 와서 12개월이면 6MB 가 넘는다.
+     보관은 **계속 누적**(v3.47 광준님 확정 — 업로드 스크립트도 지우지 않는다).
      · 개인 근무표는 **언제나 서버에서만** 읽는다(source:'server').
        기기에 남은 캐시로 남의 근무표가 뜨는 일(공용 기기)을 막는다.
      · 4상태를 구분한다: loading / ok / missing(그 달 없음) / forbidden·offline(못 불러옴).
        예전 getDoc() 은 모든 오류를 null 로 삼켜 403 과 '없음'을 구분하지 못했다. */
   const PS = {
     mode: 'group',
-    index: 0,            // 0 = 이번 달, 1 = 지난달
+    index: 0,            // 0 = 가장 최신 달
     months: [],
+    monthsLoading: false,
     status: 'idle',      // idle | loading | ok | missing | forbidden | offline | error
     error: '',
     doc: null,
@@ -298,13 +303,45 @@
     if (!ym) return '';
     return Number(String(ym).slice(5, 7)) + '월';
   }
-  /** 이번 달 + 지난달 — 화면이 오가는 두 달(서버 보관 정책과 같은 두 달). */
-  function psMonths() {
+  const YM_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+  /** 달 이름표 — 오늘 기준 「이번 달·지난달·다음 달」, 그 밖의 달은 「2026년」. */
+  function psTagFor(ym) {
     const thisMonth = ymOf(new Date());
-    return [
-      { ym: thisMonth, tag: '이번 달' },
-      { ym: ymShift(thisMonth, -1), tag: '지난달' }
-    ];
+    if (ym === thisMonth) return '이번 달';
+    if (ym === ymShift(thisMonth, -1)) return '지난달';
+    if (ym === ymShift(thisMonth, 1)) return '다음 달';
+    return String(ym).slice(0, 4) + '년';
+  }
+
+  /** 달 키 목록 → 화면의 달 칸(최신 달 먼저 · 겹침·이상값은 버린다). */
+  function psMonthsFrom(keys) {
+    const set = new Set();
+    (keys || []).forEach((key) => {
+      const value = String(key || '').trim();
+      if (YM_RE.test(value)) set.add(value);
+    });
+    return [...set].sort().reverse().map((ym) => ({ ym: ym, tag: psTagFor(ym) }));
+  }
+
+  /**
+   * 서버에 올라와 있는 개인 근무표 달 목록.
+   *  ① `app_config/personal_months` 색인(작은 문서 하나).
+   *  ② 못 읽으면 **단체 표의 달 목록**으로 물러선다(그래도 가진 달은 보여 준다).
+   */
+  async function psLoadMonths() {
+    const keys = [];
+    try {
+      const snap = await db.doc('app_config/personal_months').get();
+      if (snap.exists) {
+        const list = snap.get('months');
+        (Array.isArray(list) ? list : []).forEach((m) => keys.push(m));
+      }
+    } catch (error) {
+      // 권한·오프라인 — 아래 단체 표 달 목록으로 물러선다.
+    }
+    scheduleMonths().forEach((m) => keys.push(m.month));
+    return psMonthsFrom(keys);
   }
   function psUid() { return PS.member ? PS.member.uid : S.uid; }
   function psWho() { return PS.member ? PS.member.name : S.name; }
@@ -312,7 +349,8 @@
   function psKey(uid, ym, version) { return uid + '|' + ym + '|' + version; }
   function psCurrentMonth() {
     if (PS.months.length && PS.months[PS.index]) return PS.months[PS.index];
-    return psMonths()[PS.index] || psMonths()[0];
+    const fallback = psMonthsFrom([ymOf(new Date())]);
+    return fallback[0];
   }
 
   /** 서버에서만 읽고, 결과를 상태로 나눠 돌려준다(403 과 '문서 없음'을 구분). */
@@ -363,6 +401,12 @@
   }
 
   function psBlob() {
+    // 크게 보기 중이면 **지금 보고 있는 달**의 사진이다(달을 넘겨도 저장·공유가 그 달을 따른다).
+    if (zoom.ps) {
+      const month = zoom.ps.months[zoom.ps.index];
+      const hit = month ? zoom.ps.cache.get(month.ym) : null;
+      if (hit) return hit.blob;
+    }
     if (!PS.doc) return null;
     const uid = psUid();
     const ym = PS.doc.ym || psCurrentMonth().ym;
@@ -382,7 +426,7 @@
       기기 안에 남는 흔적 자체를 지운다. 지운 뒤 화면을 새로 연다. */
   async function wipeLocalData() {
     clearScheduleCache();
-    PS.months = []; PS.member = null; PS.mode = 'group';
+    PS.months = []; PS.monthsLoading = false; PS.member = null; PS.mode = 'group';
     S.media.forEach((url) => { try { URL.revokeObjectURL(url); } catch (error) {} });
     S.media.clear();
     S.mediaPending.clear();
@@ -390,13 +434,30 @@
     try { if (db.clearPersistence) await db.clearPersistence(); } catch (error) {}
   }
 
-  async function loadSchedule() {
+  async function loadSchedule(reloadMonths) {
     if (!S.uid) return;
-    PS.months = psMonths();
+    const token = ++PS.token;
+    if (reloadMonths || !PS.months.length) {
+      PS.monthsLoading = true;
+      PS.status = 'idle';
+      renderScheduleBody();
+      const months = await psLoadMonths();
+      if (token !== PS.token || !S.ready) return;   // 그새 꺼졌거나 다른 요청이 왔으면 버린다
+      PS.monthsLoading = false;
+      PS.months = months;
+      PS.index = Math.max(0, Math.min(PS.index, months.length - 1));
+      if (!months.length) {
+        PS.status = 'missing';
+        renderHome();
+        renderScheduleBody();
+        return;
+      }
+      renderHome();
+    }
     if (PS.index >= PS.months.length) PS.index = 0;
     const uid = psUid();
     const month = PS.months[PS.index];
-    const token = ++PS.token;
+    if (!month) return;
     PS.status = 'loading'; PS.error = ''; PS.doc = null; PS.url = '';
     renderScheduleBody();
     const result = await readSchedule(uid, month.ym);
@@ -587,14 +648,15 @@
   }
 
   function myScheduleBody() {
-    const months = PS.months.length ? PS.months : psMonths();
-    return `
-      <div class="ps-bar">
-        <div class="ps-months" role="tablist" aria-label="달 고르기">
-          ${months.map((m, index) => `
+    const months = PS.months;
+    const chips = months.map((m, index) => `
             <button type="button" class="chip ${index === PS.index ? 'on' : ''}" data-ps-month="${index}">
               ${esc(m.tag)} <b>${esc(ymShort(m.ym))}</b>
-            </button>`).join('')}
+            </button>`).join('');
+    return `
+      <div class="ps-bar">
+        <div class="ps-months ${months.length > 3 ? 'is-scroll' : ''}" role="tablist" aria-label="달 고르기">
+          ${chips || (PS.monthsLoading ? '<span class="ps-months-note">달 목록을 불러오는 중…</span>' : '')}
         </div>
         ${S.isAdmin ? `<button class="ps-pick" id="psPick" type="button">
             <span>${esc(PS.member ? PS.member.name : '조합원 고르기')}</span><span class="caret">▾</span>
@@ -616,15 +678,15 @@
           <button class="btn ghost small" id="psSave" type="button">↓ 사진으로 저장</button>
           <button class="btn ghost small" id="psRetry" type="button">↻ 새로 고침</button>
         </div>
-        <button class="ps-photo" id="psOpen" type="button" aria-label="${esc(tag)} 근무표 크게 보기">
-          <img src="${esc(PS.url)}" alt="${esc(psWho())} ${esc(tag)} 근무표" decoding="async">
+        <button class="ps-photo" id="psOpen" type="button" aria-label="${esc(ymLabel(month.ym))} 근무표 크게 보기">
+          <img src="${esc(PS.url)}" alt="${esc(psWho())} ${esc(ymLabel(month.ym))} 근무표" decoding="async">
           <span class="ps-zoom">⤢ 크게 보기</span>
         </button>
         <p class="ps-note">${esc(ymLabel(PS.doc.ym || month.ym))} 근무표${PS.member ? ' · ' + esc(PS.member.name) : ''} · v${esc(PS.doc.version)}</p>`;
     }
     if (PS.status === 'missing') {
       return `<div class="ps-state">
-          <b>${esc(tag)} 근무표가 아직 올라오지 않았어요</b>
+          <b>${esc(ymLabel(month.ym))} 근무표가 아직 올라오지 않았어요</b>
           <p>${esc(ymLabel(month.ym))} 근무표가 올라오면 여기 바로 보여요.</p>
           <button class="btn ghost small" id="psRetry" type="button">↻ 다시 시도</button>
         </div>`;
@@ -661,11 +723,12 @@
     PS.mode = mode;
     S.boardMode = mode;
     if (mode === 'mine') {
-      PS.months = psMonths();
+      PS.months = [];
+      PS.monthsLoading = true;
       PS.status = 'idle';
     }
     renderHome();
-    if (mode === 'mine') loadSchedule();
+    if (mode === 'mine') loadSchedule(true);
   }
 
   /** 관리자 — 조합원 이름 목록에서 한 사람. 목록은 이름만, 사진은 고른 1명분만 받는다. */
@@ -700,21 +763,96 @@
     });
   }
 
+  /*
+   * v1.4.2 — 개인 근무표 크게 보기도 **단체 배차표·근무표와 같은 뷰어**를 쓴다
+   * (광준님 지시 2026-12-09: *"슬라이드도 그렇고 확대할 때… 우리 근무표랑 배차표에 했던 기술 다 적용하란 얘기야"*).
+   *   · 좌우로 밀면 달이 넘어간다(1배율일 때만 — 확대 중에는 표를 미는 데 쓴다).
+   *   · 두 손가락 1~6배 확대·이동 · 두 번 탭 2.5배 · 위아래 화살표 — 모두 같은 뷰어 코드다.
+   *   · 사진은 그 달을 처음 볼 때 1 read 로 받는다(모든 달을 미리 받지 않는다).
+   */
   function openScheduleZoom() {
-    if (!PS.url || !PS.doc) return;
+    if (!PS.doc) return;
+    const months = PS.months.length ? PS.months : psMonthsFrom([(PS.doc && PS.doc.ym) || ymOf(new Date())]);
+    const index = Math.max(0, Math.min(PS.index, months.length - 1));
     zoom.board = null;
     zoom.photo = null;
-    zoom.schedule = { url: PS.url, blob: psBlob(), ym: PS.doc.ym || psCurrentMonth().ym, name: psWho() };
-    zoom.items = [{ src: PS.url, label: '내 근무표 · ' + ymLabel(zoom.schedule.ym) }];
+    zoom.ps = { months: months, index: index, cache: new Map(), token: 0 };
+    // 지금 카드에 떠 있는 달의 사진은 이미 받아 두었다 — 그대로 쓴다.
+    const current = months[index];
+    if (current && PS.url && PS.doc) {
+      zoom.ps.cache.set(current.ym, { url: PS.url, blob: psBlob(), doc: PS.doc });
+    }
+    zoom.schedule = { url: PS.url, blob: null, ym: current ? current.ym : '', name: psWho() };
+    zoom.items = [{ src: '', label: '불러오는 중…' }];
     zoom.index = 0;
     $('#zoom').hidden = false;
     document.body.style.overflow = 'hidden';
     const tabs = $('#zoomTabs');
     if (tabs) tabs.hidden = true;
-    $('#zoomPrev').disabled = true;
-    $('#zoomNext').disabled = true;
+    paintScheduleSave(false);
+    psShow();
+  }
+
+  function psZoomLabel() {
+    const ps = zoom.ps;
+    if (!ps) return '';
+    const month = ps.months[ps.index];
+    if (!month) return '';
+    const pos = ps.months.length > 1 ? `  ${ps.index + 1}/${ps.months.length}` : '';
+    return '내 근무표 · ' + ymLabel(month.ym) + pos;
+  }
+
+  /** 그 달의 사진을 보여 준다 — 처음 보는 달이면 서버에서 1 read 로 받는다. */
+  async function psShow() {
+    const ps = zoom.ps;
+    if (!ps) return;
+    const token = ++ps.token;
+    const month = ps.months[ps.index];
+    if (!month) return;
+    const label = psZoomLabel();
+    $('#zoomLabel').textContent = label;
+    $('#zoomPrev').disabled = ps.months.length < 2;
+    $('#zoomNext').disabled = ps.months.length < 2;
+    paintScheduleSave(false);
+    let hit = ps.cache.get(month.ym);
+    if (!hit) {
+      const uid = psUid();
+      $('#zoomLabel').textContent = label + ' · 불러오는 중…';
+      const result = await readSchedule(uid, month.ym);
+      if (token !== ps.token || !zoom.ps) return;   // 그새 다른 달로 넘어갔으면 버린다
+      if (result.state !== 'ok') {
+        zoom.schedule = { url: '', blob: null, ym: month.ym, name: psWho() };
+        zoom.img.removeAttribute('src');
+        $('#zoomLabel').textContent = label + ' · ' + (result.state === 'missing' ? '아직 올라오지 않았어요'
+          : result.state === 'forbidden' ? '볼 권한이 없어요'
+          : result.state === 'offline' ? '서버에 닿지 못했어요' : '불러오지 못했어요');
+        return;
+      }
+      const bytes = psBytes(result.photo);
+      if (!bytes) {
+        $('#zoomLabel').textContent = label + ' · 사진을 읽지 못했어요';
+        zoom.img.removeAttribute('src');
+        return;
+      }
+      const ym = result.ym || month.ym;
+      const url = psUrl(uid, ym, result.version, bytes);
+      const cached = PS.cache.get(psKey(uid, ym, result.version));
+      hit = { url: url, blob: cached ? cached.blob : null, doc: result };
+      ps.cache.set(month.ym, hit);
+    }
+    zoom.schedule = { url: hit.url, blob: hit.blob, ym: month.ym, name: psWho() };
+    fitZoomImage(hit.url);
     paintScheduleSave(true);
-    showZoomItem();
+    if (token === ps.token) $('#zoomLabel').textContent = label;
+  }
+
+  function psStep(direction) {
+    const ps = zoom.ps;
+    if (!ps || ps.months.length < 2) return;
+    const next = ps.index + direction;
+    if (next < 0 || next >= ps.months.length) return;   // 없는 달로는 넘어가지 않는다
+    ps.index = next;
+    psShow();
   }
 
   function paintScheduleSave(on) {
@@ -750,7 +888,11 @@
 
   function psFileName() {
     const who = PS.member ? PS.member.name : S.name;
-    const ym = (PS.doc && PS.doc.ym) || psCurrentMonth().ym;
+    let ym = (PS.doc && PS.doc.ym) || psCurrentMonth().ym;
+    if (zoom.ps) {
+      const month = zoom.ps.months[zoom.ps.index];
+      if (month) ym = month.ym;
+    }
     return '개인근무표_' + who + '_' + ym + '.png';
   }
 
@@ -1499,7 +1641,7 @@
         if (event.target.closest('#psOpen')) { openScheduleZoom(); return; }
         const save = event.target.closest('#psSave');
         if (save) { saveScheduleImage(save); return; }
-        if (event.target.closest('#psRetry')) { loadSchedule(); return; }
+        if (event.target.closest('#psRetry')) { loadSchedule(!PS.months.length); return; }
         const monthButton = event.target.closest('[data-ps-month]');
         if (monthButton) {
           const index = Number(monthButton.dataset.psMonth);
@@ -2480,6 +2622,7 @@
     board: null,
     photo: null,
     schedule: null,        // 개인 근무표 크게 보기 — 이때만 저장 버튼이 보인다
+    ps: null,              // v1.4.2 — 개인 근무표 달 넘기기 {months, index, cache, token}
     srcCache: new Map()
   };
 
@@ -2529,12 +2672,13 @@
       const now = Date.now();
       const touch = event.changedTouches && event.changedTouches[0];
       // 표는 1배율에서 좌우로 밀면 그 종류의 앞/뒤 달로 넘어간다(두 손가락 확대 중에는 넘기지 않는다).
-      if (zoom.board && touch && zoom.state.scale <= 1.02 && zoom.state.startDist === 0) {
+      if ((zoom.board || zoom.ps) && touch && zoom.state.scale <= 1.02 && zoom.state.startDist === 0) {
         const dx = touch.clientX - zoom.state.startPX;
         const dy = touch.clientY - zoom.state.startPY;
         if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.3) {
           lastTap = 0;
-          boardStep(dx < 0 ? 1 : -1);
+          if (zoom.board) boardStep(dx < 0 ? 1 : -1);
+          else psStep(dx < 0 ? 1 : -1);
           return;
         }
       }
@@ -2611,6 +2755,7 @@
   }
   function stepZoom(direction) {
     if (zoom.board) { boardStep(direction); return; }
+    if (zoom.ps) { psStep(direction); return; }
     if (zoom.items.length < 2) return;
     zoom.index = (zoom.index + direction + zoom.items.length) % zoom.items.length;
     showZoomItem();
@@ -2620,6 +2765,7 @@
   function closeZoom() {
     $('#zoom').hidden = true;
     zoom.board = null;
+    zoom.ps = null;
     zoom.photo = null;
     zoom.schedule = null;
     paintScheduleSave(false);

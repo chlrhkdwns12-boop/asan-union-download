@@ -325,6 +325,12 @@ svg{width:100%; height:100%; fill:none; stroke:currentColor; stroke-width:1.8; s
 /* 내 근무표 패널 */
 .ps-bar{display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px}
 .ps-months{display:flex; gap:7px; flex:1 1 auto}
+/* v1.4.2 — 달이 쌓이면(넷 이상) 옆으로 밀어 본다. 셋 이하이면 한 줄에 고르게 선다. */
+.ps-months.is-scroll{flex-wrap:nowrap; overflow-x:auto; padding-bottom:2px;
+  scrollbar-width:none; -webkit-overflow-scrolling:touch}
+.ps-months.is-scroll::-webkit-scrollbar{display:none}
+.ps-months .chip{flex:0 0 auto}
+.ps-months-note{font-size:12.5px; color:#6C7B95; padding:12px 2px}
 .ps-months .chip{min-height:44px; padding:0 14px; font-size:13.5px}
 .ps-months .chip b{font-weight:800}
 .ps-pick{flex:0 0 auto; display:flex; align-items:center; gap:6px; min-height:44px; padding:0 14px;
