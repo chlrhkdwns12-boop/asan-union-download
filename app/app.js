@@ -1325,6 +1325,12 @@
     const hash = location.hash.replace(/^#\/?/, '');
     const [path, param] = hash.split('/');
     S.route = path || 'home';
+    /*
+     * v1.4.5 — 홈 안의 장(오늘·소식 / 건의·시스템 / 관리자 처리함)도 **주소에 남긴다**(`#/home/1`).
+     * 그래야 아이폰·사파리의 뒤로가기가 안드로이드 v3.51 과 같은 차례로 되감는다
+     * (광준님 2026-12-10: "보통 웹페이지에서 뒤로 가기 하는 순서 있잖아").
+     */
+    if (S.route === 'home') S.homePage = param ? Math.max(0, Number(param) || 0) : 0;
     document.querySelectorAll('.tabbar a').forEach((link) => link.classList.remove('on'));
     $('#view').scrollTop = 0;
     window.scrollTo(0, 0);
@@ -1381,8 +1387,8 @@
       tabs.addEventListener('click', (event) => {
         const button = event.target.closest('button[data-page]');
         if (!button) return;
-        S.homePage = Number(button.dataset.page);
-        renderHome();
+        // v1.4.5 — 장을 옮긴 것도 브라우저 히스토리에 한 칸으로 남긴다(뒤로가기로 앞 장에 온다).
+        go('#/home/' + button.dataset.page);
       });
     }
     bindHome();
