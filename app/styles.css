@@ -709,3 +709,48 @@ body.has-install-banner.logged-out .view{padding-bottom:calc(var(--safe-bottom) 
   .install-banner, .kt-notice{max-width:436px; left:50%; transform:translateX(-50%)}
   .sheet{max-width:460px; margin:0 auto; border-radius:26px 26px 0 0}
 }
+
+/* ============================================================================
+   v1.4.4(2026-12-10) — 카톡식 1:1 「방 나가기 · 말 지우기」 · 크게 보기 3탭
+   (안드로이드 v3.50 과 같은 규격)
+   ============================================================================ */
+
+/* 최근 대화 줄의 ⋮ — 누르면 방 나가기 확인(카톡처럼 내 화면에서만 사라진다). */
+.thread-menu{
+  flex:none; width:34px; height:34px; border-radius:50%;
+  background:rgba(255,255,255,.9); color:#7C8CA6;
+  font-size:17px; line-height:1; font-weight:800;
+  display:grid; place-items:center; box-shadow:var(--shadow-soft);
+}
+.thread-menu:active{background:#E8F0FF; color:#1B4FA8}
+
+/* 대화방 머리의 ⋮ */
+.chat-menu-btn{
+  flex:none; margin-left:auto; width:38px; height:38px; border-radius:50%;
+  background:rgba(255,255,255,.9); color:#1B4FA8;
+  font-size:20px; line-height:1; font-weight:800;
+  display:grid; place-items:center; box-shadow:var(--shadow-soft);
+}
+.chat-menu-btn:active{background:#E8F0FF}
+.chat-hint{margin:0 0 6px; text-align:center; font-size:10.5px; color:#8A99B3}
+
+/* 모두에게서 지운 말 — 코발트 말풍선 대신 옅은 유리 한 줄(안드로이드와 같은 결). */
+.bubble.note{
+  background:rgba(255,255,255,.55); color:#7C8CA6;
+  border:1px dashed rgba(150,170,200,.65); box-shadow:none; font-size:12px;
+}
+.bubble.note.me{background:rgba(255,255,255,.55); color:#7C8CA6}
+
+/* 지우는 창의 두 줄 — 누르기 쉬운 큰 칸. */
+.msg-actions{display:flex; flex-direction:column; gap:8px; margin:12px 0 6px}
+.action-row{
+  display:flex; flex-direction:column; gap:3px; width:100%; text-align:left;
+  padding:13px 14px; border-radius:16px;
+  background:#F2F7FF; border:1px solid #E2ECFE;
+}
+.action-row b{font-size:14px; font-weight:780; color:#123C86; letter-spacing:-.02em}
+.action-row span{font-size:11px; color:#7C8CA6; line-height:1.4}
+.action-row:active{background:#E6EFFE}
+
+/* 크게 보기 3탭 — 세 칸이 같은 폭(좁은 폰에서도 글씨가 잘리지 않게 조금 줄인다). */
+.zoom-tabs button{font-size:12.5px; letter-spacing:-.03em; white-space:nowrap; padding:0 4px}

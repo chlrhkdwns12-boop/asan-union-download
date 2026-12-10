@@ -142,6 +142,8 @@
       getDoc('app_config/home_media').then((v) => { S.data.shortcuts = v; }),
       getDoc('app_config/member_stats').then((v) => { S.data.memberStats = v; }),
       getDoc('app_config/release').then((v) => { S.data.release = v; }),
+      // v1.4.4 — 크게 보기 세 번째 탭 「누적 횟수표」(안드로이드 v3.50 과 같은 문서)
+      getDoc('app_config/schedule_count').then((v) => { S.data.scheduleCount = v; }),
       getCollection('news').then((v) => { S.data.news = sortNews(v); }),
       getCollection('industry_news').then((v) => { S.data.industry = sortIndustry(v); }),
       getCollection('system_notices').then((v) => { S.data.systemNotices = sortSystem(v); }),
@@ -896,7 +898,30 @@
     return '개인근무표_' + who + '_' + ym + '.png';
   }
 
+  /* v1.4.4 — 누적 횟수표(서버 PNG 한 장)를 공유·저장한다. 안드로이드 v3.49 3탭과 같은 자리. */
+  let countBlob = null;
+  async function saveCountImage(button) {
+    const item = countItem();
+    if (!item) { toast('누적 횟수표가 아직 없어요.'); return; }
+    if (button) button.disabled = true;
+    try {
+      if (!countBlob) {
+        const res = await fetch(item.countUrl, { cache: 'reload' });
+        if (!res.ok) throw new Error('fetch');
+        countBlob = await res.blob();
+      }
+      const name = '누적횟수표_' + String(item.label || '2027-01').replace(/[\\/:*?"<>|\s]/g, '') + '.png';
+      const result = await shareOrDownload([new File([countBlob], name, { type: 'image/png' })], '누적 횟수표');
+      toast(saveResultMessage(result, 1));
+    } catch (error) {
+      toast('사진을 불러오지 못했어요.');
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+
   async function saveScheduleImage(button) {
+    if (zoom.board && zoom.board.kind === 'count') { saveCountImage(button); return; }
     const blob = psBlob();
     if (!blob) { toast('사진을 불러오지 못했어요.'); return; }
     if (button) button.disabled = true;
@@ -2384,9 +2409,123 @@
     return last.getTime() > myRead.getTime() + 1000;
   }
 
+  /* v1.4.4 — 카톡식 「방 나가기 · 말 지우기」. 안드로이드 v3.50 과 **같은 서버 칸**을 쓴다.
+     · clearedAt{내 uid} = 내가 나간 시각 — 내 화면에서만 방이 사라진다(상대 칸은 그대로).
+     · hidden{내 uid}    = 내 화면에서만 지운 말 id.
+     · messages.deletedForAll = 보낸 사람이 모두에게서 지운 말(본문은 서버에서 비운다). */
+  const DM_DELETED_TEXT = '삭제된 메시지입니다.';
+  function myClearedAt(thread) {
+    const map = thread && thread.clearedAt;
+    const at = map ? toDate(map[S.uid]) : null;
+    return at ? at.getTime() : 0;
+  }
+  function myHiddenIds(thread) {
+    const map = thread && thread.hidden;
+    const list = map ? map[S.uid] : null;
+    return Array.isArray(list) ? list.map(String) : [];
+  }
+  /** 내 「최근 대화」에 서는 방인가 — 나간 뒤로 새 말이 있어야 다시 선다. */
+  function threadVisibleForMe(thread) {
+    const cleared = myClearedAt(thread);
+    if (!cleared) return true;
+    const last = toDate(thread.lastMessageAt);
+    return !!last && last.getTime() > cleared;
+  }
+  /** 내 화면에 그릴 말만 — 나간 시각 이전의 말과 내가 지운 말은 뺀다. */
+  function visibleMessages(messages, thread) {
+    const cleared = myClearedAt(thread);
+    const hidden = myHiddenIds(thread);
+    return messages.filter((message) => {
+      if (hidden.indexOf(String(message.id)) >= 0) return false;
+      const at = toDate(message.createdAt);
+      if (cleared && at && at.getTime() <= cleared) return false;
+      return true;
+    });
+  }
+
+  /** 방 나가기 — 내 칸 두 개만 쓴다(규칙도 내 칸만 허용한다). */
+  async function leaveThread(threadId) {
+    try {
+      await db.collection('dm_threads').doc(threadId).update({
+        ['clearedAt.' + S.uid]: firebase.firestore.FieldValue.serverTimestamp(),
+        ['hidden.' + S.uid]: []
+      });
+      await loadThreads();
+      go('#/chat');
+      toast('대화방에서 나왔어요');
+    } catch (error) {
+      toast('나가지 못했어요. 잠시 뒤 다시 해 주세요.');
+    }
+  }
+
+  /** 내 화면에서만 지우기 — 내 숨김 목록에 말 id 만 더한다(최대 200개). */
+  async function hideMessage(thread, threadId, messageId, after) {
+    const next = myHiddenIds(thread).concat([String(messageId)])
+      .filter((value, index, all) => all.indexOf(value) === index)
+      .slice(-200);
+    try {
+      await db.collection('dm_threads').doc(threadId).update({ ['hidden.' + S.uid]: next });
+      // 같은 화면이 바로 감추도록 내가 든 방 정보에도 적어 둔다(서버 응답을 기다리지 않는다).
+      if (thread) thread.hidden = Object.assign({}, thread.hidden, { [S.uid]: next });
+      if (after) after();
+      toast('내 화면에서 지웠어요');
+    } catch (error) {
+      toast('지우지 못했어요. 잠시 뒤 다시 해 주세요.');
+    }
+  }
+
+  /** 모두에게서 지우기 — 내가 보낸 말만. 본문을 비우고 deletedForAll 을 세운다. */
+  async function deleteForAll(threadId, message, isLastMine) {
+    try {
+      const batch = db.batch();
+      batch.update(db.collection('dm_threads').doc(threadId).collection('messages').doc(message.id), {
+        text: '', deletedForAll: true
+      });
+      if (isLastMine) {
+        batch.update(db.collection('dm_threads').doc(threadId), { lastMessage: DM_DELETED_TEXT });
+      }
+      await batch.commit();
+      loadThreads();
+      toast('모두에게서 지웠어요');
+    } catch (error) {
+      toast('지우지 못했어요. 잠시 뒤 다시 해 주세요.');
+    }
+  }
+
+  /** 말 하나를 지우는 창 — 내가 보낸 말이면 「모두에게서」까지, 상대 말은 「내 화면에서만」만. */
+  function openMessageMenu(threadId, thread, message, isLastMine, repaint) {
+    const mine = message.senderUid === S.uid;
+    openSheet(`
+      <div class="grabber"></div>
+      <h2>이 메시지를 지울까요?</h2>
+      <div class="msg-actions">
+        <button type="button" class="action-row" id="sheetDeleteMe">
+          <b>내 화면에서만 삭제</b><span>내 폰에서만 사라지고 상대방 화면은 그대로예요.</span>
+        </button>
+        ${mine ? `<button type="button" class="action-row" id="sheetDeleteAll">
+          <b>모두에게서 삭제</b><span>상대방 화면에서도 「삭제된 메시지입니다.」로 바뀝니다.</span>
+        </button>` : '<p class="hint">상대가 보낸 말은 내 화면에서만 지울 수 있어요.</p>'}
+      </div>
+      <p class="hint">${esc(String(message.text || '').slice(0, 60))}</p>
+      <div class="sheet-actions"><button type="button" class="btn ghost" id="sheetDeleteCancel">취소</button></div>`, (sheet) => {
+      sheet.querySelector('#sheetDeleteCancel').addEventListener('click', closeSheet);
+      sheet.querySelector('#sheetDeleteMe').addEventListener('click', () => {
+        closeSheet();
+        hideMessage(thread, threadId, message.id, repaint);
+      });
+      const all = sheet.querySelector('#sheetDeleteAll');
+      if (all) {
+        all.addEventListener('click', () => {
+          closeSheet();
+          deleteForAll(threadId, message, isLastMine);
+        });
+      }
+    });
+  }
+
   function renderChat(threadId) {
     if (threadId) return renderChatRoom(threadId);
-    const threads = S.data.threads || [];
+    const threads = (S.data.threads || []).filter(threadVisibleForMe);
     view.innerHTML = `
       <div class="sec-head" style="margin-top:6px">
         <span class="badge"><svg viewBox="0 0 24 24"><path d="M4 6h11v9H8l-4 4z"/><path d="M9 3h11v9h-2"/></svg></span>
@@ -2395,14 +2534,43 @@
       </div>
       <div class="card list-card">
         ${threads.length ? threads.map((thread) => `
-          <a class="row" href="#/chat/${esc(thread.id)}">
-            <span class="left">
+          <div class="row">
+            <a class="left" href="#/chat/${esc(thread.id)}" style="display:block;color:inherit;text-decoration:none">
               <h3>${esc(threadTitle(thread))} ${isUnread(thread) ? '<span class="pill received">새 톡</span>' : ''}</h3>
               <p>${esc(thread.lastMessage || '대화를 시작해 보세요')}</p>
+            </a>
+            <span class="right">
+              <button type="button" class="thread-menu" data-leave-thread="${esc(thread.id)}"
+                      data-leave-name="${esc(threadTitle(thread))}" aria-label="방 나가기">⋮</button>
+              <span class="arrow">›</span>
             </span>
-            <span class="right"><span class="arrow">›</span></span>
-          </a>`).join('') : '<div class="empty-note">아직 대화가 없어요. 조합원 명단에서 1:1 톡을 보내 보세요.</div>'}
+          </div>`).join('') : '<div class="empty-note">아직 대화가 없어요. 조합원 명단에서 1:1 톡을 보내 보세요.</div>'}
       </div>`;
+
+    // v1.4.4 — 최근 대화의 ⋮ → 방 나가기 확인(카톡처럼 내 화면에서만 사라진다).
+    view.querySelectorAll('[data-leave-thread]').forEach((button) => {
+      button.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const id = button.dataset.leaveThread;
+        const name = button.dataset.leaveName || '조합원';
+        openSheet(`
+          <div class="grabber"></div>
+          <h2>이 대화방에서 나갈까요?</h2>
+          <p>${esc(name)} 님과의 대화</p>
+          <p class="hint">내 화면에서만 사라지고 상대방 화면은 그대로 남아요. 상대가 새 메시지를 보내면 다시 나타나고, 그 전 대화는 보이지 않아요.</p>
+          <div class="sheet-actions">
+            <button type="button" class="btn danger" id="sheetLeaveGo">나가기</button>
+            <button type="button" class="btn ghost" id="sheetLeaveCancel">취소</button>
+          </div>`, (sheet) => {
+          sheet.querySelector('#sheetLeaveCancel').addEventListener('click', closeSheet);
+          sheet.querySelector('#sheetLeaveGo').addEventListener('click', () => {
+            closeSheet();
+            leaveThread(id);
+          });
+        });
+      });
+    });
   }
 
   async function openThreadWith(uid, name) {
@@ -2447,8 +2615,10 @@
       <div class="sec-head" style="margin-top:6px">
         <span class="badge"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.2" r="3.6"/><path d="M4.8 20c.6-3.9 3.6-6 7.2-6s6.6 2.1 7.2 6"/></svg></span>
         <span class="t"><h2>${esc(known ? threadTitle(known) : '1:1 톡')}</h2><p>대화는 두 사람만 볼 수 있어요</p></span>
+        <button type="button" class="chat-menu-btn" id="chatMenu" aria-label="대화방 메뉴">⋮</button>
       </div>
       <div class="chat-room" id="chatRoom"><div class="center"><div class="spinner"></div></div></div>
+      <p class="hint chat-hint">말풍선을 길게 누르면 지울 수 있어요</p>
       <div class="chat-input">
         <input id="chatText" placeholder="메시지를 적어 주세요" maxlength="1000" enterkeyhint="send">
         <button id="chatSend" aria-label="보내기"><svg viewBox="0 0 24 24"><path d="M4 12 20 5l-6 15-3-6z"/></svg></button>
@@ -2459,21 +2629,82 @@
     let thread = known;
     const room = $('#chatRoom');
     const title = view.querySelector('.sec-head h2');
-    const unsubscribe = db.collection('dm_threads').doc(threadId).collection('messages')
+    let lastShown = [];
+
+    /* v1.4.4 — 말풍선 길게 누르기(터치·마우스 모두) → 「내 화면에서만 삭제」·「모두에게서 삭제」. */
+    const bindBubbles = () => {
+      room.querySelectorAll('[data-msg-id]').forEach((node) => {
+        let timer = null;
+        const longPress = () => {
+          const id = node.dataset.msgId;
+          const message = lastShown.find((item) => String(item.id) === String(id));
+          if (!message || message.deletedForAll) return;
+          openMessageMenu(threadId, thread, message, isLastMine(message), paint);
+        };
+        const start = () => { clearTimeout(timer); timer = setTimeout(longPress, 480); };
+        const stop = () => { clearTimeout(timer); };
+        node.addEventListener('pointerdown', start);
+        node.addEventListener('pointerup', stop);
+        node.addEventListener('pointerleave', stop);
+        node.addEventListener('pointercancel', stop);
+        node.addEventListener('contextmenu', (event) => { event.preventDefault(); longPress(); });
+      });
+    };
+
+    const messagesRef = db.collection('dm_threads').doc(threadId).collection('messages');
+    let lastAll = [];
+    /* 화면 다시 그리기 — 내가 지운 말을 서버 응답을 기다리지 않고 바로 감춘다. */
+    const paint = () => {
+      const messages = visibleMessages(lastAll, thread);
+      lastShown = messages;
+      if (!messages.length) {
+        room.innerHTML = '<div class="empty-note">첫 인사를 건네 보세요.</div>';
+        return;
+      }
+      room.innerHTML = messages.map((message) => {
+        const mine = message.senderUid === S.uid;
+        const body = message.deletedForAll ? DM_DELETED_TEXT : (message.text || '');
+        const note = message.deletedForAll ? ' note' : '';
+        return `<div class="bubble ${mine ? 'me' : 'you'}${note}" data-msg-id="${esc(message.id)}">${esc(body)}<time>${esc(clockLabel(message.createdAt))}</time></div>`;
+      }).join('');
+      bindBubbles();
+      window.scrollTo(0, document.body.scrollHeight);
+    };
+    const unsubscribe = messagesRef
       .orderBy('createdAt', 'desc').limit(60)
       .onSnapshot((snap) => {
-        const messages = snap.docs.map((doc) => Object.assign({ id: doc.id }, doc.data())).reverse();
-        if (!messages.length) {
-          room.innerHTML = '<div class="empty-note">첫 인사를 건네 보세요.</div>';
-          return;
-        }
-        room.innerHTML = messages.map((message) => {
-          const mine = message.senderUid === S.uid;
-          return `<div class="bubble ${mine ? 'me' : 'you'}">${esc(message.text)}<time>${esc(clockLabel(message.createdAt))}</time></div>`;
-        }).join('');
-        window.scrollTo(0, document.body.scrollHeight);
+        lastAll = snap.docs.map((doc) => Object.assign({ id: doc.id }, doc.data())).reverse();
+        paint();
       });
     S.unsubMessages = unsubscribe;
+
+    /** 방의 마지막 말이 내 말인가 — 내가 지운 말이 미리보기에 남지 않게. */
+    const isLastMine = (message) => {
+      const last = lastShown.length ? lastShown[lastShown.length - 1] : null;
+      return !!last && String(last.id) === String(message.id) && message.senderUid === S.uid;
+    };
+
+    /* v1.4.4 — 머리 ⋮ → 방 나가기. */
+    const menu = $('#chatMenu');
+    if (menu) {
+      menu.addEventListener('click', () => {
+        const name = thread ? threadTitle(thread) : '조합원';
+        openSheet(`
+          <div class="grabber"></div>
+          <h2>대화방 메뉴</h2>
+          <p class="hint">내 화면에서만 사라져요. 상대방 화면은 그대로 남습니다.</p>
+          <div class="sheet-actions">
+            <button type="button" class="btn danger" id="sheetLeaveGo">방 나가기</button>
+            <button type="button" class="btn ghost" id="sheetLeaveCancel">닫기</button>
+          </div>`, (sheet) => {
+          sheet.querySelector('#sheetLeaveCancel').addEventListener('click', closeSheet);
+          sheet.querySelector('#sheetLeaveGo').addEventListener('click', () => {
+            closeSheet();
+            leaveThread(threadId);
+          });
+        });
+      });
+    }
 
     try {
       await db.collection('dm_threads').doc(threadId).update(new firebase.firestore.FieldPath('reads', S.uid), firebase.firestore.FieldValue.serverTimestamp());
@@ -2481,7 +2712,12 @@
     if (!thread) {
       try {
         const snap = await db.collection('dm_threads').doc(threadId).get();
-        if (snap.exists) { thread = Object.assign({ id: snap.id }, snap.data()); if (title) title.textContent = threadTitle(thread); }
+        if (snap.exists) {
+          thread = Object.assign({ id: snap.id }, snap.data());
+          if (title) title.textContent = threadTitle(thread);
+          /* v1.4.4 — 내 칸(나간 시각·숨김)을 뒤늦게 받았으니 그 기준으로 다시 그린다. */
+          paint();
+        }
       } catch (error) {}
     } else if (title) {
       title.textContent = threadTitle(thread);
@@ -2775,13 +3011,30 @@
     zoom.img.removeAttribute('src');
   }
 
-  /* v1.1 — 표 크게 보기: 근무표 탭은 근무표끼리, 배차표 탭은 배차표끼리 달을 넘긴다. */
+  /* v1.1 — 표 크게 보기: 근무표 탭은 근무표끼리, 배차표 탭은 배차표끼리 달을 넘긴다.
+     v1.4.4 — 세 번째 탭 「누적 횟수표」는 서버 한 문서(app_config/schedule_count)의 **한 장 고정**이다. */
   function boardHasKind(item, kind) {
     return kind === 'dispatch'
       ? !!(item.dispatchMedia || item.dispatchUrl || item.dispatchThumb)
       : !!(item.scheduleMedia || item.scheduleUrl || item.scheduleThumb);
   }
+  /** 누적 횟수표 한 장 — 서버 문서가 없으면 null(탭이 꺼진다). */
+  function countItem() {
+    const doc = S.data.scheduleCount;
+    if (!doc || !doc.url) return null;
+    return {
+      month: 'count',
+      label: doc.label || '누적 횟수표',
+      range: doc.range || '',
+      summary: doc.summary || '',
+      countUrl: String(doc.url).replace(/^http:\/\//i, 'https://')
+    };
+  }
   function boardMonthsFor(kind) {
+    if (kind === 'count') {
+      const one = countItem();
+      return one ? [one] : [];
+    }
     return scheduleMonths().filter((item) => boardHasKind(item, kind));
   }
   async function boardSrc(item, kind) {
@@ -2795,6 +3048,10 @@
     const board = zoom.board;
     if (!board) return '';
     const item = board.months[board.monthIndex];
+    if (board.kind === 'count') {
+      const range = item && item.range ? ' · ' + item.range : '';
+      return '누적 횟수표 · ' + ((item && (item.label || item.month)) || '') + range;
+    }
     const name = board.kind === 'dispatch' ? '배차표' : '근무표';
     const pos = board.months.length > 1 ? `  ${board.monthIndex + 1}/${board.months.length}` : '';
     return `${name} · ${(item && (item.label || item.month)) || ''}${pos}`;
@@ -2810,6 +3067,7 @@
       const on = kind === board.kind;
       button.classList.toggle('on', on);
       button.setAttribute('aria-selected', on ? 'true' : 'false');
+      // v1.4.4 — 누적 횟수표는 서버 문서가 없으면 꺼 둔다(안드로이드와 같은 규칙).
       button.disabled = boardMonthsFor(kind).length === 0;
     });
   }
@@ -2828,6 +3086,13 @@
     zoom.items = [{ src, label }];
     zoom.index = 0;
     showZoomItem();
+    // v1.4.4 — 횟수표는 「↓ 저장」이 살아 있고, 기준 줄(범위·합계)을 라벨 옆에 남긴다.
+    if (board.kind === 'count') {
+      if (item && item.summary) $('#zoomLabel').textContent = `${label} · ${item.summary}`;
+      paintScheduleSave(true);
+    } else {
+      paintScheduleSave(false);
+    }
   }
   function boardStep(direction) {
     const board = zoom.board;
@@ -2868,6 +3133,7 @@
   }
 
   async function scheduleSource(item, kind) {
+    if (kind === 'count') return item && item.countUrl ? item.countUrl : '';
     if (kind === 'schedule') {
       const media = item.scheduleMedia ? await mediaUrl(item.scheduleMedia) : '';
       if (media) return media;
