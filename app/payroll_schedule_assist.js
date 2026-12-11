@@ -1,6 +1,13 @@
 /*!
  * v3.53 — 급여계산기 「내 근무표 불러오기」
- * v3.54 — **불러올 달 고르기** (광준님 지시 2026-12-11):
+ * v3.55 — **기타 표시통일** (광준님 지시 2026-12-11):
+ *   · *"저 임원회라고 쓰지 말고, 그냥 기타 항목으로 놓고"*
+ *   · *"각자가 나뿐만 아니라 임원회의뿐만 아니라 기존 근무표나 배차표에 배정된 거 외에 사무실에서
+ *      요청으로 추가로 하거나, 뭐 추가가 생기는 것들은 … 그 기타로 불러오게 해야지, 연동을."*
+ *   · *"오늘 누구 연장 추가로 사무실에서 요청해서 했으니까 1시간, 0.5 추가시켜 … 다 기타로."*
+ *   세부 칸 옆의 `기타` 는 **1.5배·0.5배·2배와 똑같은 읽기 전용 배지**다(`기타 2시간` / `기타 -`).
+ *   손으로 넣던 칸은 없어졌다 — 임원회의든 사무실 요청 개인 연장이든 **개인 근무표 서버 값**에서만 온다.
+ * v3.54 — **불러올 달 고르기**:
  *   · *"근데 내 근무표 불러오기는 달을 선택할 수 있게 해줘야 원하는 달 거를 계산하지."*
  *   단추 옆에 달 칸(`2026년 12월` …)을 세우고, 서버에 올라와 있는 달(`app_config/personal_months`)을
  *   최신 달까지 늘어놓는다. 목록을 못 받아도 이번 달 앞뒤는 고를 수 있다. 불러온 달에 맞춰
@@ -21,7 +28,7 @@
  *  · **진입할 때는 아무것도 채우지 않는다.** 단추를 눌렀을 때만 서버의 최신 개인 근무표로 채운다
  *    (직접 시급·연장만 넣어 보는 사람을 방해하지 않는다).
  *  · 일반 조합원은 **본인 이름으로 잠근다**(다른 사람 근무표를 조회할 수 없게).
- *  · 「기타(임원회의 등)」는 1.5배 칸과 **따로** 센다 — 이중 합산하지 않는다.
+ *  · 「기타」는 1.5배 칸과 **따로** 센다 — 이중 합산하지 않는다(서버 `extraHours` 하나로 온다).
  *  · 「연장·특근 수당」은 `#weighted`·호봉·근속·처우개선비가 바뀔 때마다 원본 계산 결과(`#otOut`)를
  *    그대로 읽어 한 줄로 비춘다(다른 계산식을 만들지 않는다).
  */
@@ -35,16 +42,16 @@
   var BTN_ID = 'pwScheduleBtn';
   var MONTH_ID = 'pwScheduleMonth';
   var STATUS_ID = 'pwScheduleStatus';
-  var EXTRA_ID = 'pwExtraHours';
+  var EXTRA_CHIP_ID = 'pwChipEx';
   var OT_ID = 'pwOtLive';
   var STYLE_ID = 'pw-schedule-style';
   var HOUR_IDS = ['detailHours0', 'detailHours1', 'detailHours2', 'detailHours3',
                   'detailHours4', 'detailHours5', 'detailHours6'];
   var RATIOS = [1.5, 0.5, 0.5, 1.5, 2.0, 2.5, 2.0];
-  var EXTRA_RATIO = 1.5;                  // 기타(임원회의 등)도 연장이라 1.5배
+  var EXTRA_RATIO = 1.5;                  // 기타(임원회의·개인 추가)도 연장이라 1.5배
   var BTN_LABEL = '내 근무표 불러오기';
   var BUSY_LABEL = '불러오는 중…';
-  var GUIDE = '달을 고르고 단추를 누르면 1.5배·0.5배·2배·기타(임원회의) 시간이 그대로 들어갑니다.';
+  var GUIDE = '달을 고르고 단추를 누르면 1.5배·0.5배·2배·기타 시간이 그대로 들어갑니다.';
   var LOCK_HINT = '로그인한 본인 이름으로 고정됩니다.';
 
   /* ── 상태 ───────────────────────────────────────────────────────────── */
@@ -57,6 +64,7 @@
   var nameLocked = false;
   var serverMonths = [];        // 서버 달 목록 색인(app_config/personal_months)이 알려 준 달
   var chosen = '';              // 사용자가 고른 달(`2026-12`) — 없으면 이번 달
+  var extraNow = 0;             // 지금 화면의 기타 시간 — 개인 근무표 서버 값에서만 온다
 
   function get(id) { return document.getElementById(id); }
 
@@ -245,10 +253,6 @@
       'background:#FFFFFF;border:1px solid #D6E4FA;font-size:11px;font-weight:700;color:#5B6675;' +
       'white-space:nowrap;}' +
       '.pw-chip b{font-size:12px;font-weight:800;color:#1B4F9C;}' +
-      '.pw-extra{display:inline-flex;align-items:center;gap:5px;padding:3px 6px 3px 9px;border-radius:999px;' +
-      'background:#FFFFFF;border:1px solid #D6E4FA;font-size:11px;font-weight:700;color:#5B6675;white-space:nowrap;}' +
-      '#' + EXTRA_ID + '{width:48px;height:26px;min-height:26px;margin:0;padding:0 4px;border:1px solid #CBD8EC;' +
-      'border-radius:8px;text-align:center;font-size:12px;font-weight:700;color:#1B4F9C;background:#FFFFFF;}' +
       '.pw-locked{background:#F1F4F9 !important;color:#5B6675 !important;}';
     (document.head || document.documentElement).appendChild(style);
   }
@@ -309,28 +313,16 @@
     row.appendChild(button);
     row.appendChild(status);
 
-    // ③ 네 항목 — 1.5배 · 0.5배 · 2배 · 기타(임원회의 등, 직접 고칠 수 있다).
+    // ③ 네 항목 — 1.5배 · 0.5배 · 2배 · 기타. 모두 **개인 근무표 서버 값**에서 온 읽기 전용 배지다.
     var chips = document.createElement('div');
     chips.className = 'pw-chips';
     chips.appendChild(chip('1.5배', 'pwChip15'));
     chips.appendChild(chip('0.5배', 'pwChip05'));
     chips.appendChild(chip('2배', 'pwChip20'));
-    var extra = document.createElement('label');
-    extra.className = 'pw-extra';
-    extra.setAttribute('for', EXTRA_ID);
-    extra.appendChild(document.createTextNode('기타(임원회의 등)'));
-    var extraInput = document.createElement('input');
-    extraInput.id = EXTRA_ID;
-    extraInput.type = 'number';
-    extraInput.min = '0';
-    extraInput.step = 'any';
-    extraInput.inputMode = 'decimal';
-    extraInput.placeholder = '0';
-    extraInput.setAttribute('aria-label', '기타 시간 (임원회의 등 · 1.5배)');
-    extraInput.addEventListener('input', onExtra);
-    extraInput.addEventListener('change', onExtra);
-    extra.appendChild(extraInput);
-    chips.appendChild(extra);
+    var extraChip = chip('기타', EXTRA_CHIP_ID);
+    extraChip.setAttribute('title', '개인 근무표에서 자동으로 채워집니다 — 임원회의·사무실 요청 추가 연장');
+    extraChip.setAttribute('aria-label', '기타 시간 (개인 근무표에서 자동)');
+    chips.appendChild(extraChip);
 
     bar.appendChild(ot);
     bar.appendChild(row);
@@ -344,6 +336,17 @@
     }
     if (anchor.parentNode === panel) panel.insertBefore(bar, anchor.nextSibling);
     else weighted.parentNode.insertBefore(bar, weighted.nextSibling);
+    setExtraChip(0);                     // 아직 안 불러왔으면 `기타 -`(bar 가 문서에 붙은 뒤에 세운다)
+
+    // 원본의 「개인 근무표 맨 아래의 환산시간을 그대로 입력하세요」는 손으로 넣는 때의 안내다.
+    // 지금은 단추를 누르면 자동으로 채워지므로, 광준님이 「내가 넣어야 하나」로 읽지 않게 그 줄만 바꾼다.
+    // (원본 HTML 파일은 그대로 — 화면에 그려진 글자만 바꾼다.)
+    var notes = panel.querySelectorAll ? panel.querySelectorAll('p.note') : [];
+    for (var n = 0; n < notes.length; n++) {
+      if (String(notes[n].textContent || '').indexOf('개인 근무표 맨 아래') >= 0) {
+        notes[n].textContent = '「내 근무표 불러오기」를 누르면 위 시간이 개인 근무표에서 자동으로 들어갑니다. 직접 넣어도 됩니다.';
+      }
+    }
 
     if (!AVAILABLE) {
       button.disabled = true;
@@ -363,6 +366,17 @@
     value.textContent = '–';
     el.appendChild(value);
     return el;
+  }
+
+  /**
+   * 기타 배지 — `기타 2시간` / `기타 0.5시간` / 0이면 `기타 -`. 소수 시간도 그대로 보인다.
+   */
+  function setExtraChip(hours) {
+    var el = get(EXTRA_CHIP_ID);
+    if (!el) return;
+    var value = Math.round((Number(hours) || 0) * 100) / 100;
+    var next = Math.abs(value) < 0.001 ? '-' : hoursText(value);
+    if (el.textContent !== next) el.textContent = next;
   }
 
   function setChip(id, hours) {
@@ -518,12 +532,10 @@
         fire(el);                       // 원본의 세부시간 미리보기·자동저장이 따라온다
       }
     }
-    var extraEl = get(EXTRA_ID);
-    var extra = Number(data.extra) || 0;
-    if (extraEl) {
-      var nextExtra = Math.abs(extra) < 0.001 ? '' : String(extra);
-      if (extraEl.value !== nextExtra) extraEl.value = nextExtra;
-    }
+    // v3.55 — 기타는 읽기 전용 배지. `extraHours`(기타 합계)를 먼저 쓰고, 없는 옛 다리는 `exec` 로 물러선다.
+    var extra = Number(data.extra !== undefined && data.extra !== null ? data.extra : data.exec) || 0;
+    extraNow = extra;
+    setExtraChip(extra);
     setChip('pwChip15', data.h1 !== undefined ? data.h1 : (Number(detail[0]) || 0) + (Number(detail[3]) || 0) + extra);
     setChip('pwChip05', data.h05 !== undefined ? data.h05 : (Number(detail[1]) || 0) + (Number(detail[2]) || 0));
     setChip('pwChip20', data.h20 !== undefined ? data.h20 : (Number(detail[4]) || 0) + (Number(detail[5]) || 0) + (Number(detail[6]) || 0));
@@ -558,42 +570,16 @@
   };
 
   /**
-   * 기타 시간을 손으로 고치면 환산시간 합계에 **한 번만** 더한다(1.5배 칸과 겹치지 않게).
-   * 기타는 원본의 7칸 밖에 있어서 원본의 「일치/다름」 안내가 어긋날 수 있다 — 그 줄만 우리 말로 바꾼다.
-   */
-  function onExtra() {
-    var extra = get(EXTRA_ID);
-    var detail = [];
-    for (var i = 0; i < HOUR_IDS.length; i++) {
-      var el = get(HOUR_IDS[i]);
-      detail.push(el ? el.value : '');
-    }
-    var total = weightedOf(detail, extra ? extra.value : 0);
-    var weightedEl = get('weighted');
-    if (weightedEl) {
-      var next = Math.abs(total) < 0.001 ? '' : String(total);
-      if (weightedEl.value !== next) {
-        weightedEl.value = next;
-        fire(weightedEl);
-      }
-    }
-    setChip('pwChip15', (Number(detail[0]) || 0) + (Number(detail[3]) || 0) + (Number(extra ? extra.value : 0) || 0));
-    setChip('pwChip05', (Number(detail[1]) || 0) + (Number(detail[2]) || 0));
-    setChip('pwChip20', (Number(detail[4]) || 0) + (Number(detail[5]) || 0) + (Number(detail[6]) || 0));
-    reconcileNote();
-  }
-
-  /**
    * 원본의 「⚠ 계산용 환산시간과 다릅니다」 안내는 기타를 모르고 7칸만 센다.
    * 기타가 있으면 그 줄을 우리 말(기타 포함)로 바꿔, 단추를 다시 누르라는 오해를 남기지 않는다.
    * 안내 줄이 다시 그려지면(세부 칸을 고칠 때) 다시 바뀐다 — 계산기와 명세서 두 줄 모두.
+   * v3.55 — 기타는 배지 값(`extraNow`)을 쓴다(손으로 넣던 칸이 없어졌다). 소수 시간도 그대로 적는다.
    */
   function reconcileNote() {
-    var extra = get(EXTRA_ID);
-    var value = Number(extra ? extra.value : 0) || 0;
+    var value = Number(extraNow) || 0;
     if (Math.abs(value) < 0.001) return;
-    var say = '기타(임원회의 등) ' + hoursText(value) + '은(는) 환산시간에 이미 더해져 있습니다.';
-    var slipSay = '시간대별 입력값 기준 · 기타(임원회의 등) ' + hoursText(value) + ' 포함';
+    var say = '기타 ' + hoursText(value) + '은(는) 환산시간에 이미 더해져 있습니다.';
+    var slipSay = '시간대별 입력값 기준 · 기타 ' + hoursText(value) + ' 포함';
     var note = get('hoursFeedback');
     if (note) {
       var text = String(note.textContent || '');

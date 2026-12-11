@@ -2474,7 +2474,10 @@
     if (data.weightedHours === null || data.weightedHours === undefined) { psFail(win, ym, name, 'nohours'); return; }
     const ext15 = Number(data.ext15Hours || 0);
     const holiday = Number(data.holidayDayHours || 0);
-    const exec = Number(data.execHours || 0);
+    // v1.4.8 — 기타 합계(`extraHours` = 임원회의 + 사무실 요청 개인 추가)를 먼저 읽고,
+    //   옛 문서는 `execHours` 로 물러선다. 배지에도 소수 시간이 그대로 간다.
+    const exec = Number((data.extraHours === null || data.extraHours === undefined)
+      ? (data.execHours || 0) : data.extraHours);
     const weekday = (data.weekdayExtHours === null || data.weekdayExtHours === undefined)
       ? Math.max(0, ext15 - holiday - exec) : Number(data.weekdayExtHours);
     const night05 = Number(data.night05Hours || 0);
