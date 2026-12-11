@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes, viewport-fit=cover">
+<title>급여 계산기 사용법 · 아산노조 (전 4장)</title>
+<meta name="description" content="급여 계산기 사용법 4장 — ① 통상시급 ② 연장·수당 계산 ③ 세금 입력·명세서 ④ 인쇄·PDF 저장. 글 없이 그림만 옆으로 넘겨 보세요.">
+<meta name="theme-color" content="#EEF3FF">
+<meta name="format-detection" content="telephone=no">
+<link rel="canonical" href="https://chlrhkdwns12-boop.github.io/asan-union-download/payroll-guide/">
+
+<!-- 카카오톡·메신저 링크 미리보기 -->
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:site_name" content="아산 교통약자 이동지원센터 노동조합">
+<meta property="og:title" content="아산노조 급여 계산기 사용법">
+<meta property="og:description" content="1~4단계 한눈에 보는 급여 계산기 사용 설명서">
+<meta property="og:url" content="https://chlrhkdwns12-boop.github.io/asan-union-download/payroll-guide/">
+<meta property="og:image" content="https://chlrhkdwns12-boop.github.io/asan-union-download/payroll-guide/og-cover.jpg">
+<meta property="og:image:secure_url" content="https://chlrhkdwns12-boop.github.io/asan-union-download/payroll-guide/og-cover.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="급여 계산기 사용법 4장 — 아산시 교통약자이동지원센터 노동조합">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="아산노조 급여 계산기 사용법">
+<meta name="twitter:description" content="1~4단계 한눈에 보는 급여 계산기 사용 설명서">
+<meta name="twitter:image" content="https://chlrhkdwns12-boop.github.io/asan-union-download/payroll-guide/og-cover.jpg">
+
+<link rel="icon" href="../icon.png">
+<link rel="apple-touch-icon" href="../icon.png">
+<link rel="preload" as="image" href="img/p1.webp" fetchpriority="high">
+<style>
+  :root{
+    --ink:#0F172A; --ink-soft:#33405A; --sub:#66748B; --muted:#93A0B4;
+    --blue:#1B64F2; --blue-deep:#0F53DC; --blue-ink:#14326B;
+    --line:rgba(15,23,42,.07);
+    --ease:cubic-bezier(.22,.61,.36,1);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0; overflow:hidden; overscroll-behavior:none;
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Malgun Gothic",system-ui,"Segoe UI",Roboto,sans-serif;
+    -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+    background:#F3F7FF;
+    background:
+      radial-gradient(900px 560px at 8% -12%, #DCE8FF 0%, rgba(220,232,255,0) 62%),
+      radial-gradient(760px 520px at 98% -6%, #E9E0FF 0%, rgba(233,224,255,0) 58%),
+      linear-gradient(180deg,#EDF3FF 0%,#F5F8FF 44%,#FFFFFF 100%);
+    background-attachment:fixed;
+  }
+
+  /* ── 틀 ───────────────────────────────────────── */
+  .wrap{position:fixed; inset:0; display:flex; flex-direction:column; z-index:1}
+
+  /* 상단 미니 바 */
+  .bar{
+    flex:none; display:flex; align-items:center; justify-content:space-between; gap:12px;
+    height:calc(52px + env(safe-area-inset-top));
+    padding:env(safe-area-inset-top) 16px 0;
+    background:rgba(255,255,255,.72);
+    -webkit-backdrop-filter:saturate(160%) blur(14px);
+    backdrop-filter:saturate(160%) blur(14px);
+    border-bottom:1px solid var(--line);
+  }
+  .bar h1{
+    margin:0; font-size:15px; font-weight:800; letter-spacing:-.02em; color:var(--ink);
+    display:flex; align-items:center; gap:8px; min-width:0;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .bar h1::before{
+    content:""; flex:none; width:6px; height:16px; border-radius:3px;
+    background:linear-gradient(180deg,#5C9BFF,#1B64F2);
+  }
+  .pager{
+    flex:none; display:flex; align-items:baseline; gap:4px;
+    font-size:13px; color:var(--muted); font-variant-numeric:tabular-nums;
+    letter-spacing:.02em;
+  }
+  .pager b{font-size:15px; font-weight:800; color:var(--blue); letter-spacing:0}
+  .pager .sl{color:#C6D0DF; font-size:12px}
+
+  /* 슬라이드 판 */
+  .deck{
+    flex:1 1 auto; min-height:0;
+    display:flex; overflow-x:auto; overflow-y:hidden;
+    scroll-snap-type:x mandatory;
+    scrollbar-width:none; -ms-overflow-style:none;
+    overscroll-behavior-x:contain;
+    touch-action:manipulation;
+  }
+  .deck::-webkit-scrollbar{display:none; width:0; height:0}
+  .slide{
+    flex:0 0 100%; height:100%; scroll-snap-align:center; scroll-snap-stop:always;
+    display:flex; align-items:center; justify-content:center;
+    padding:6px 10px 4px;
+  }
+  .slide img{
+    display:block; width:100%; height:auto; max-height:100%;
+    border-radius:14px; background:#fff;
+    box-shadow:0 10px 30px -14px rgba(16,38,90,.32), 0 1px 3px rgba(16,38,90,.07);
+    -webkit-user-select:none; user-select:none; -webkit-touch-callout:none;
+    touch-action:manipulation;
+  }
+
+  /* 하단 컨트롤 */
+  .foot{
+    flex:none; position:relative;
+    height:calc(62px + env(safe-area-inset-bottom));
+    padding:0 10px env(safe-area-inset-bottom);
+    display:flex; align-items:center; justify-content:center;
+    background:rgba(255,255,255,.78);
+    -webkit-backdrop-filter:saturate(160%) blur(14px);
+    backdrop-filter:saturate(160%) blur(14px);
+    border-top:1px solid var(--line);
+  }
+  .ctl{display:flex; align-items:center; gap:2px}
+  .arrow{
+    width:40px; height:40px; border-radius:50%; border:0; padding:0;
+    background:rgba(27,100,242,.08); color:var(--blue-ink);
+    display:grid; place-items:center; cursor:pointer;
+    transition:opacity .22s var(--ease), background .18s;
+  }
+  .arrow:active{background:rgba(27,100,242,.18)}
+  .arrow[disabled]{opacity:.22; pointer-events:none}
+  .arrow svg{width:18px; height:18px; display:block}
+
+  .dots{display:flex; align-items:center; gap:2px; margin:0 4px}
+  .dot{
+    width:32px; height:38px; border:0; padding:0; background:none;
+    font:inherit; font-size:13px; font-weight:700; color:#93A0B4;
+    font-variant-numeric:tabular-nums; cursor:pointer;
+    display:grid; place-items:center; border-radius:10px;
+    transition:color .18s, background .18s, box-shadow .18s;
+  }
+  .dot[aria-selected="true"]{
+    color:#fff; background:linear-gradient(180deg,#2F7BFA,#1B64F2);
+    box-shadow:0 6px 14px -6px rgba(27,100,242,.75);
+  }
+
+  .zoom{
+    position:absolute; right:10px; top:50%; transform:translateY(-50%);
+    height:38px; padding:0 12px 0 9px; border-radius:12px;
+    border:1px solid rgba(27,100,242,.18); background:rgba(255,255,255,.9);
+    color:var(--blue-deep); font:inherit; font-size:12.5px; font-weight:800;
+    display:inline-flex; align-items:center; gap:5px; cursor:pointer;
+    box-shadow:0 4px 12px -8px rgba(16,38,90,.5);
+  }
+  .zoom:active{background:#EAF0FE}
+  .zoom svg{width:15px; height:15px; display:block}
+
+  /* 안내 말풍선 */
+  .tip{
+    position:fixed; left:50%; bottom:calc(74px + env(safe-area-inset-bottom));
+    transform:translateX(-50%);
+    max-width:calc(100% - 40px);
+    padding:9px 14px; border-radius:999px;
+    background:rgba(15,23,42,.82); color:#fff;
+    font-size:12.5px; font-weight:600; letter-spacing:-.01em; line-height:1;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    box-shadow:0 10px 24px -12px rgba(15,23,42,.7);
+    z-index:9; pointer-events:none;
+    transition:opacity .5s var(--ease), transform .5s var(--ease);
+  }
+  .tip.off{opacity:0; transform:translate(-50%,10px)}
+
+  /* ── 확대 보기 ─────────────────────────────────── */
+  .viewer{
+    position:fixed; inset:0; z-index:20; display:none;
+    background:#0B1220; color:#E9EFFA;
+    flex-direction:column;
+  }
+  .viewer.on{display:flex}
+  .vbar{
+    flex:none; display:flex; align-items:center; justify-content:space-between; gap:8px;
+    padding:calc(env(safe-area-inset-top) + 8px) 10px 8px;
+    border-bottom:1px solid rgba(255,255,255,.1);
+    background:#0B1220;
+  }
+  .vcap{font-size:13px; font-weight:700; color:#B9C7DE; font-variant-numeric:tabular-nums; padding-left:4px}
+  .vbtns{display:flex; align-items:center; gap:5px}
+  .vbtn{
+    height:34px; min-width:34px; padding:0 9px; border-radius:9px;
+    border:1px solid rgba(255,255,255,.16); background:rgba(255,255,255,.07);
+    color:#fff; font:inherit; font-size:13px; font-weight:700; cursor:pointer;
+    display:inline-flex; align-items:center; justify-content:center; gap:4px;
+  }
+  .vbtn:active{background:rgba(255,255,255,.18)}
+  .vbtn[disabled]{opacity:.28}
+  .vbtn.sq{font-size:16px; padding:0 8px}
+  .vbtn.close{background:rgba(255,255,255,.14)}
+  .vscroll{flex:1; overflow:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; background:#0B1220}
+  .vscroll img{display:block; width:calc(var(--z,240) * 1%); height:auto; background:#fff; margin:0 auto}
+  .vfoot{
+    flex:none; display:flex; align-items:center; justify-content:center; gap:6px;
+    padding:8px 10px calc(8px + env(safe-area-inset-bottom));
+    border-top:1px solid rgba(255,255,255,.1); background:#0B1220;
+  }
+  .vhint{
+    position:absolute; left:50%; bottom:calc(66px + env(safe-area-inset-bottom)); transform:translateX(-50%);
+    padding:7px 13px; border-radius:999px; background:rgba(11,18,32,.78);
+    border:1px solid rgba(255,255,255,.16);
+    font-size:11.5px; color:#E9EFFA; white-space:nowrap; pointer-events:none;
+    transition:opacity .6s var(--ease);
+  }
+  .vhint.off{opacity:0}
+
+  @media (max-width:389px){
+    .dot{width:27px}
+    .dots{gap:1px; margin:0 2px}
+    .arrow{width:36px; height:36px}
+    .zoom{padding:0 10px 0 8px}
+    .zoom svg{width:14px; height:14px}
+  }
+  @media (max-width:339px){
+    .bar h1{font-size:14px}
+    .dot{width:27px}
+    .arrow{width:36px; height:36px}
+    .zoom{padding:0 8px 0 7px; font-size:12px}
+    .foot{padding:0 6px env(safe-area-inset-bottom)}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *{transition-duration:.01ms !important; animation-duration:.01ms !important}
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="bar">
+    <h1>급여 계산기 사용법</h1>
+    <div class="pager" aria-live="polite"><b id="cur">1</b><span class="sl">/</span><span>4</span></div>
+  </header>
+
+  <main class="deck" id="deck" aria-label="급여 계산기 사용법 4장">
+    <section class="slide" aria-label="1단계 내 통상시급 알아보기">
+      <img src="img/p1.webp" width="2800" height="3961" alt="1단계 — 내 통상시급 알아보기. 호봉·근속·촉탁 여부·처우개선비를 고르면 통상시급이 나옵니다." fetchpriority="high" decoding="async">
+    </section>
+    <section class="slide" aria-label="2단계 연장·수당 계산, 내 근무표 불러오기">
+      <img src="img/p2.webp" width="2800" height="3961" alt="2단계 — 연장·수당 계산. 내 근무표를 불러오면 환산시간과 연장·특근 수당이 한 번에 계산됩니다." decoding="async">
+    </section>
+    <section class="slide" aria-label="3단계 세금 입력, 내 급여명세서 뽑기">
+      <img src="img/p3.webp" width="2800" height="3961" alt="3단계 — 세금 입력과 내 급여명세서 뽑기. 부양가족·개인 공제를 넣고 완료·급여명세서 보기를 누릅니다." decoding="async">
+    </section>
+    <section class="slide" aria-label="4단계 완성된 급여명세서, 인쇄·PDF 저장">
+      <img src="img/p4.webp" width="2800" height="3961" alt="4단계 — 완성된 급여명세서. 인쇄·PDF 저장을 누르면 실제 명세서 양식으로 나옵니다." decoding="async">
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div class="ctl">
+      <button class="arrow" id="prev" type="button" aria-label="이전 장" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <div class="dots" id="dots" role="tablist" aria-label="장 선택"></div>
+      <button class="arrow" id="next" type="button" aria-label="다음 장">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
+      </button>
+    </div>
+    <button class="zoom" id="zoom" type="button" aria-label="이 장을 크게 보기">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/><path d="M10.5 7.8v5.4M7.8 10.5h5.4"/></svg>
+      <span>확대</span>
+    </button>
+  </footer>
+
+  <div class="tip" id="tip">옆으로 밀어 넘기기 · 두 번 누르면 크게 보기</div>
+</div>
+
+<!-- 확대 보기 -->
+<div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-label="크게 보기" aria-hidden="true">
+  <div class="vbar">
+    <span class="vcap" id="vcap">1 / 4</span>
+    <div class="vbtns">
+      <button class="vbtn close" id="vclose" type="button">닫기</button>
+    </div>
+  </div>
+  <div class="vscroll" id="vscroll">
+    <img id="vimg" width="2800" height="3961" alt="급여 계산기 사용법 크게 보기">
+  </div>
+  <div class="vfoot">
+    <button class="vbtn" id="vprev" type="button" aria-label="이전 장">‹ 이전</button>
+    <button class="vbtn sq" id="vminus" type="button" aria-label="축소">−</button>
+    <button class="vbtn" id="vfit" type="button" aria-label="화면에 맞추기">맞춤</button>
+    <button class="vbtn sq" id="vplus" type="button" aria-label="확대">+</button>
+    <button class="vbtn" id="vnext" type="button" aria-label="다음 장">다음 ›</button>
+  </div>
+  <div class="vhint" id="vhint">끌어서 옮기기 · 두 손가락으로 더 크게</div>
+</div>
+
+<noscript>
+<style>
+  .deck{flex-direction:column; overflow-y:auto; scroll-snap-type:none}
+  .slide{flex:none; height:auto; padding:10px}
+  .slide img{max-height:none}
+  .foot,.tip{display:none}
+  .bar{position:sticky; top:0; z-index:2}
+</style>
+</noscript>
+
+<script>
+(function(){
+  'use strict';
+  var started = false;
+  var deck   = document.getElementById('deck');
+  var slides = Array.prototype.slice.call(deck.querySelectorAll('.slide'));
+  var N      = slides.length;
+  var curEl  = document.getElementById('cur');
+  var dotsEl = document.getElementById('dots');
+  var prevB  = document.getElementById('prev');
+  var nextB  = document.getElementById('next');
+  var tip    = document.getElementById('tip');
+  var viewer = document.getElementById('viewer');
+  var vimg   = document.getElementById('vimg');
+  var vscroll= document.getElementById('vscroll');
+  var vcap   = document.getElementById('vcap');
+  var vprev  = document.getElementById('vprev');
+  var vnext  = document.getElementById('vnext');
+  var vminus = document.getElementById('vminus');
+  var vplus  = document.getElementById('vplus');
+  var vfit   = document.getElementById('vfit');
+  var vclose = document.getElementById('vclose');
+
+  var idx = 0;
+  var zoom = 240;
+  var ZMIN = 100, ZMAX = 400;
+
+  /* ── 번호 탭 ─────────────────────────────── */
+  var dots = [];
+  for (var i = 0; i < N; i++){
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'dot';
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-label', (i + 1) + '장');
+    b.textContent = (i + 1);
+    b.addEventListener('click', (function(k){ return function(){ go(k); }; })(i));
+    dotsEl.appendChild(b);
+    dots.push(b);
+  }
+
+  function render(i){
+    idx = i;
+    curEl.textContent = i + 1;
+    for (var k = 0; k < dots.length; k++){
+      dots[k].setAttribute('aria-selected', k === i ? 'true' : 'false');
+      dots[k].tabIndex = k === i ? 0 : -1;
+    }
+    prevB.disabled = (i === 0);
+    nextB.disabled = (i === N - 1);
+    if (viewer.classList.contains('on')) showInViewer(i);
+    try { history.replaceState(null, '', i === 0 ? location.pathname + location.search : '#' + (i + 1)); } catch(e){}
+  }
+
+  function go(i, smooth){
+    i = Math.max(0, Math.min(N - 1, i));
+    deck.scrollTo({ left: i * deck.clientWidth, behavior: smooth === false ? 'auto' : 'smooth' });
+  }
+
+  var raf = 0;
+  deck.addEventListener('scroll', function(){
+    if (raf) return;
+    raf = requestAnimationFrame(function(){
+      raf = 0;
+      var i = Math.round(deck.scrollLeft / Math.max(1, deck.clientWidth));
+      if (i !== idx) render(i);
+      hideTip();
+    });
+  }, { passive:true });
+
+  prevB.addEventListener('click', function(){ go(idx - 1); });
+  nextB.addEventListener('click', function(){ go(idx + 1); });
+
+  document.addEventListener('keydown', function(e){
+    if (viewer.classList.contains('on')){
+      if (e.key === 'Escape') closeViewer();
+      else if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
+      else if (e.key === 'ArrowRight'){ e.preventDefault(); step(1); }
+      return;
+    }
+    if (e.key === 'ArrowLeft')  { e.preventDefault(); go(idx - 1); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); go(idx + 1); }
+    if (e.key === 'Home')       { e.preventDefault(); go(0); }
+    if (e.key === 'End')        { e.preventDefault(); go(N - 1); }
+  });
+
+  /* ── 두 번 눌러 크게 보기 ─────────────────── */
+  var lastTap = 0, lastX = 0, lastY = 0;
+  deck.addEventListener('pointerup', function(e){
+    if (e.pointerType === 'mouse') return;
+    var t = Date.now();
+    if (t - lastTap < 320 && Math.abs(e.clientX - lastX) < 32 && Math.abs(e.clientY - lastY) < 32){
+      lastTap = 0;
+      openViewer(idx);
+    } else {
+      lastTap = t; lastX = e.clientX; lastY = e.clientY;
+    }
+  }, { passive:true });
+
+  deck.addEventListener('dblclick', function(){ openViewer(idx); });
+
+  /* ── 확대 보기 ────────────────────────────── */
+  function openViewer(i){
+    viewer.classList.add('on');
+    viewer.setAttribute('aria-hidden', 'false');
+    showInViewer(i);
+    var h = document.getElementById('vhint');
+    if (h){ h.classList.remove('off'); setTimeout(function(){ h.classList.add('off'); }, 3200); }
+  }
+
+  function closeViewer(){
+    viewer.classList.remove('on');
+    viewer.setAttribute('aria-hidden', 'true');
+  }
+
+  function showInViewer(i){
+    var src = slides[i].querySelector('img');
+    if (vimg.getAttribute('data-i') !== String(i)){
+      vimg.setAttribute('data-i', String(i));
+      vimg.setAttribute('src', src.currentSrc || src.src);
+    }
+    vcap.textContent = (i + 1) + ' / ' + N;
+    vprev.disabled = (i === 0);
+    vnext.disabled = (i === N - 1);
+    applyZoom();
+    vscroll.scrollTop = 0;
+    vscroll.scrollLeft = 0;
+    vimg.alt = src.alt;
+  }
+
+  function step(d){
+    var i = idx + d;
+    if (i < 0 || i > N - 1) return;
+    render(i);
+    deck.scrollTo({ left: i * deck.clientWidth, behavior:'auto' });
+  }
+
+  function applyZoom(){ vscroll.style.setProperty('--z', zoom); }
+
+  function setZoom(z){
+    z = Math.max(ZMIN, Math.min(ZMAX, Math.round(z)));
+    if (z === zoom) return;
+    var sx = (vscroll.scrollLeft + vscroll.clientWidth / 2) / Math.max(1, vscroll.scrollWidth);
+    var sy = (vscroll.scrollTop + vscroll.clientHeight / 2) / Math.max(1, vscroll.scrollHeight);
+    zoom = z;
+    applyZoom();
+    requestAnimationFrame(function(){
+      vscroll.scrollLeft = Math.max(0, sx * vscroll.scrollWidth - vscroll.clientWidth / 2);
+      vscroll.scrollTop  = Math.max(0, sy * vscroll.scrollHeight - vscroll.clientHeight / 2);
+    });
+  }
+
+  document.getElementById('zoom').addEventListener('click', function(){ openViewer(idx); });
+  vclose.addEventListener('click', closeViewer);
+  vprev.addEventListener('click', function(){ step(-1); });
+  vnext.addEventListener('click', function(){ step(1); });
+  vplus.addEventListener('click', function(){ setZoom(zoom * 1.4); });
+  vminus.addEventListener('click', function(){ setZoom(zoom / 1.4); });
+  vfit.addEventListener('click', function(){ setZoom(100); });
+
+  /* 바깥(검은 곳)을 누르면 닫기 — 끌어서 옮긴 경우는 빼고 */
+  var downX = 0, downY = 0, moved = false;
+  viewer.addEventListener('pointerdown', function(e){
+    downX = e.clientX; downY = e.clientY; moved = false;
+  }, { passive:true });
+  viewer.addEventListener('pointermove', function(e){
+    if (Math.abs(e.clientX - downX) > 8 || Math.abs(e.clientY - downY) > 8) moved = true;
+  }, { passive:true });
+  viewer.addEventListener('click', function(e){
+    if (moved) return;
+    if (e.target === viewer || e.target === vscroll) closeViewer();
+  });
+
+  /* 마우스 끌기로 옮기기 (PC) */
+  var drag = null;
+  vscroll.addEventListener('pointerdown', function(e){
+    if (e.pointerType !== 'mouse') return;
+    drag = { x:e.clientX, y:e.clientY, l:vscroll.scrollLeft, t:vscroll.scrollTop };
+    vscroll.style.cursor = 'grabbing';
+  });
+  vscroll.addEventListener('pointermove', function(e){
+    if (!drag) return;
+    vscroll.scrollLeft = drag.l - (e.clientX - drag.x);
+    vscroll.scrollTop  = drag.t - (e.clientY - drag.y);
+  });
+  function endDrag(){ drag = null; vscroll.style.cursor = ''; }
+  vscroll.addEventListener('pointerup', endDrag);
+  vscroll.addEventListener('pointercancel', endDrag);
+  vscroll.addEventListener('pointerleave', endDrag);
+
+  /* ── 첫 안내 ─────────────────────────────── */
+  var tipGone = false;
+  function hideTip(){
+    if (tipGone) return;
+    tipGone = true;
+    tip.classList.add('off');
+  }
+  setTimeout(hideTip, 5200);
+
+  /* ── 시작 ────────────────────────────────── */
+  function start(){
+    if (started) return;
+    started = true;
+    var h = parseInt((location.hash || '').replace('#', ''), 10);
+    var i0 = (h >= 1 && h <= N) ? h - 1 : 0;
+    deck.scrollLeft = i0 * deck.clientWidth;
+    render(i0);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
+  window.addEventListener('load', function(){ if (!started) start(); });
+
+  var rt = 0;
+  window.addEventListener('resize', function(){
+    clearTimeout(rt);
+    rt = setTimeout(function(){ deck.scrollTo({ left: idx * deck.clientWidth, behavior:'auto' }); }, 120);
+  });
+  window.addEventListener('orientationchange', function(){
+    setTimeout(function(){ deck.scrollTo({ left: idx * deck.clientWidth, behavior:'auto' }); }, 260);
+  });
+})();
+</script>
+
+</body>
+</html>
