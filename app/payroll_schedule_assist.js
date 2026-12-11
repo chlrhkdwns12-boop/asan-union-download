@@ -1,5 +1,10 @@
 /*!
  * v3.53 — 급여계산기 「내 근무표 불러오기」
+ * v3.54 — **불러올 달 고르기** (광준님 지시 2026-12-11):
+ *   · *"근데 내 근무표 불러오기는 달을 선택할 수 있게 해줘야 원하는 달 거를 계산하지."*
+ *   단추 옆에 달 칸(`2026년 12월` …)을 세우고, 서버에 올라와 있는 달(`app_config/personal_months`)을
+ *   최신 달까지 늘어놓는다. 목록을 못 받아도 이번 달 앞뒤는 고를 수 있다. 불러온 달에 맞춰
+ *   원본 계산기의 「급여월」도 그 달로 맞춘다(1월·7월 정근수당 지급월이 어긋나지 않게).
  *
  * 광준님 지시(2026-12-11):
  *   · *"급여계산기에는 값을 저장할 필요가 없지 … 들어갔을 때 들어가서 확인 버튼을 하나 만들자고.
@@ -28,6 +33,7 @@
   /* ── 이름들 ─────────────────────────────────────────────────────────── */
   var BAR_ID = 'pwScheduleBar';
   var BTN_ID = 'pwScheduleBtn';
+  var MONTH_ID = 'pwScheduleMonth';
   var STATUS_ID = 'pwScheduleStatus';
   var EXTRA_ID = 'pwExtraHours';
   var OT_ID = 'pwOtLive';
@@ -38,7 +44,7 @@
   var EXTRA_RATIO = 1.5;                  // 기타(임원회의 등)도 연장이라 1.5배
   var BTN_LABEL = '내 근무표 불러오기';
   var BUSY_LABEL = '불러오는 중…';
-  var GUIDE = '개인 근무표의 1.5배·0.5배·2배·기타(임원회의) 시간을 그대로 채웁니다.';
+  var GUIDE = '달을 고르고 단추를 누르면 1.5배·0.5배·2배·기타(임원회의) 시간이 그대로 들어갑니다.';
   var LOCK_HINT = '로그인한 본인 이름으로 고정됩니다.';
 
   /* ── 상태 ───────────────────────────────────────────────────────────── */
@@ -49,6 +55,8 @@
   var busy = false;
   var timer = null;
   var nameLocked = false;
+  var serverMonths = [];        // 서버 달 목록 색인(app_config/personal_months)이 알려 준 달
+  var chosen = '';              // 사용자가 고른 달(`2026-12`) — 없으면 이번 달
 
   function get(id) { return document.getElementById(id); }
 
@@ -65,7 +73,7 @@
     return (Math.abs(v - Math.round(v)) < 0.001 ? String(Math.round(v)) : String(v)) + '시간';
   }
 
-  /** `2026-12` → `12월` — 바로 위에 급여월 칸이 있어 연도는 군말이다(안내 줄). */
+  /** `2026-12` → `12월` — 상태 줄에서 달만 짧게 쓸 때. */
   function shortYm(ym) {
     var m = Number(String(ym || '').slice(5, 7));
     return m ? m + '월' : '';
@@ -94,6 +102,118 @@
     return year + '-' + (m < 10 ? '0' : '') + m;
   }
 
+  /* ── 달 고르기 (v3.54) ─────────────────────────────────────────────── */
+
+  /** 오늘에서 delta 달 떨어진 달 — `2026-12`. */
+  function shiftYm(delta) {
+    var now = new Date();
+    var base = now.getFullYear() * 12 + now.getMonth() + (Number(delta) || 0);
+    var month = base % 12 + 1;
+    return Math.floor(base / 12) + '-' + (month < 10 ? '0' : '') + month;
+  }
+
+  function isYm(value) {
+    return /^\d{4}-(0[1-9]|1[0-2])$/.test(String(value || ''));
+  }
+
+  /**
+   * 달 칸에 올릴 달들 — **서버에 올라와 있는 달**(색인 문서) + 앞뒤 달.
+   *
+   * 목록을 아직 못 받았거나(오프라인) 색인이 없어도 이번 달·지난 두 달·다음 달은 늘 고를 수 있다.
+   * 오래된 달부터 차례대로 놓아 아래로 내려가면 다음 달이 보이게 한다.
+   */
+  function monthKeys() {
+    var keys = {};
+    var i;
+    for (i = 0; i < serverMonths.length; i++) {
+      var key = String(serverMonths[i] || '').trim();
+      if (isYm(key)) keys[key] = true;
+    }
+    for (i = -2; i <= 1; i++) keys[shiftYm(i)] = true;
+    return Object.keys(keys).sort();
+  }
+
+  /** 기본 달 — 이번 달(있으면), 없으면 목록의 가장 최근 달. */
+  function defaultYm() {
+    var keys = monthKeys();
+    var thisMonth = shiftYm(0);
+    if (keys.indexOf(thisMonth) >= 0) return thisMonth;
+    return keys.length ? keys[keys.length - 1] : thisMonth;
+  }
+
+  /** 달 칸을 지금 목록으로 다시 그린다 — 고른 달이 사라졌으면 기본 달로 돌아간다. */
+  function renderMonths() {
+    var el = get(MONTH_ID);
+    if (!el) return;
+    var keys = monthKeys();
+    if (keys.indexOf(chosen) < 0) chosen = defaultYm();
+    var want = keys.join('|');
+    if (el.__pwKeys !== want) {
+      el.textContent = '';
+      for (var i = 0; i < keys.length; i++) {
+        var option = document.createElement('option');
+        option.value = keys[i];
+        option.textContent = ymLabel(keys[i]);
+        el.appendChild(option);
+      }
+      el.__pwKeys = want;
+    }
+    if (el.value !== chosen) el.value = chosen;
+  }
+
+  /** 화면이 지금 고른 달 — 달 칸이 없으면 급여월에서 잡는다(예전 길). */
+  function selectedYm() {
+    renderMonths();
+    var el = get(MONTH_ID);
+    var value = el ? String(el.value || '') : '';
+    if (isYm(value)) { chosen = value; return value; }
+    var monthEl = get('payMonth');
+    return chosen || ymOf(monthEl ? monthEl.value : 0);
+  }
+
+  /** 달을 바꾸면 무슨 일이 남았는지 알려 준다(값은 단추를 눌러야 바뀐다). */
+  function onMonthChange() {
+    var el = get(MONTH_ID);
+    var value = el ? String(el.value || '') : '';
+    if (!isYm(value)) return;
+    chosen = value;
+    if (busy) return;
+    setStatus(ymLabel(value) + ' 근무표를 불러오려면 단추를 누르세요.', 'idle');
+  }
+
+  /**
+   * 서버에 어느 달이 올라와 있는지 다리에 묻는다.
+   * 목록이 늦게 와도 달 칸은 이미 서 있으므로 기다리지 않는다 — 오면 그때 칸을 늘린다.
+   */
+  function requestMonths() {
+    if (!AVAILABLE) return;
+    var bridge = window[BRIDGE];
+    var host = window.__pwScheduleHost;
+    try {
+      if (bridge && typeof bridge.months === 'function') bridge.months();
+      else if (host && typeof host.months === 'function') host.months();
+    } catch (error) {
+      /* 목록이 없어도 앞뒤 달은 고를 수 있다 */
+    }
+  }
+
+  /**
+   * 원본 계산기의 「급여월」을 불러온 달에 맞춘다.
+   *
+   * 1월·7월은 정근수당 지급월이라, 2027년 1월 근무표를 불러오고 급여월이 12월로 남아 있으면
+   * 수당·세금·실수령이 그 달 기준으로 어긋난다. 원본이 듣는 input·change 를 쏘아 다시 계산시킨다.
+   * (원본 HTML 은 그대로 — 칸의 값만 바꾼다.)
+   */
+  function syncPayMonth(ym) {
+    var el = get('payMonth');
+    var month = Number(String(ym || '').slice(5, 7));
+    if (!el || !(month >= 1 && month <= 12)) return false;
+    if (String(el.value) === String(month)) return false;
+    el.value = String(month);
+    fire(el);
+    return true;
+  }
+
   /* ── 스타일 ─────────────────────────────────────────────────────────── */
   function ensureStyle() {
     if (get(STYLE_ID)) return;
@@ -108,6 +228,10 @@
       '.pw-ot dd{margin:0;font-size:17px;font-weight:800;color:#1565C0;letter-spacing:-0.3px;}' +
       '.pw-ot dd.is-blank{font-size:13px;font-weight:600;color:#8A94A3;}' +
       '.pw-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:9px;}' +
+      '#' + MONTH_ID + '{flex:0 0 auto;width:auto;max-width:150px;height:34px;min-height:34px;margin:0;padding:0 6px;' +
+      'border:1px solid #CBD8EC;border-radius:999px;background:#FFFFFF;color:#1B4F9C;font-size:12.5px;' +
+      'font-weight:700;letter-spacing:-0.2px;text-overflow:ellipsis;}' +
+      '#' + MONTH_ID + ':disabled{color:#8A94A3;background:#F1F4F9;}' +
       '#' + BTN_ID + '{flex:0 0 auto;min-height:34px;padding:0 13px;border:0;border-radius:999px;' +
       'background:#1B64F2;color:#FFFFFF;font-size:12.5px;font-weight:700;letter-spacing:-0.2px;' +
       'box-shadow:0 3px 9px rgba(27,100,242,0.28);cursor:pointer;white-space:nowrap;}' +
@@ -164,6 +288,12 @@
     // ② 불러오기 단추 + 한 줄 안내.
     var row = document.createElement('div');
     row.className = 'pw-bar';
+    // v3.54 — 달 칸: 단추 바로 앞에 선다(폭이 모자라면 단추와 함께 다음 줄로 내려간다).
+    var month = document.createElement('select');
+    month.id = MONTH_ID;
+    month.setAttribute('aria-label', '개인 근무표를 불러올 달');
+    month.setAttribute('title', '불러올 달');
+    month.addEventListener('change', onMonthChange);
     var button = document.createElement('button');
     button.type = 'button';
     button.id = BTN_ID;
@@ -175,6 +305,7 @@
     status.setAttribute('role', 'status');
     status.setAttribute('aria-live', 'polite');
     status.textContent = GUIDE;
+    row.appendChild(month);
     row.appendChild(button);
     row.appendChild(status);
 
@@ -216,8 +347,11 @@
 
     if (!AVAILABLE) {
       button.disabled = true;
+      month.disabled = true;
       setStatus('서버에 연결되면 내 근무표를 불러올 수 있습니다.', 'warn');
     }
+    // 달 칸을 이번 달(또는 목록의 가장 최근 달)로 세운다 — 서버 목록은 오면 늘어난다.
+    renderMonths();
   }
 
   function chip(label, id) {
@@ -296,11 +430,13 @@
       setStatus('성명을 먼저 넣어 주세요.', 'warn');
       return;
     }
-    var monthEl = get('payMonth');
-    var ym = ymOf(monthEl ? monthEl.value : 0);
+    // v3.54 — 달 칸에서 고른 달. 단추를 누르면 **고른 달** 하나만 서버에서 읽는다.
+    var ym = selectedYm();
     busy = true;
     var button = get(BTN_ID);
     if (button) { button.disabled = true; button.textContent = BUSY_LABEL; }
+    var pick = get(MONTH_ID);
+    if (pick) pick.disabled = true;
     setStatus(ymLabel(ym) + ' 개인 근무표를 서버에서 불러오는 중…', 'idle');
     var bridge = window[BRIDGE];
     var host = window.__pwScheduleHost;
@@ -330,6 +466,8 @@
       button.textContent = BTN_LABEL;
       button.disabled = !AVAILABLE;
     }
+    var pick = get(MONTH_ID);
+    if (pick) pick.disabled = !AVAILABLE;
   }
 
   /** 세부 7칸 + 기타 → 환산시간. 원본 계산기와 같은 비중(1.5·0.5·0.5·1.5·2·2.5·2 + 기타 1.5). */
@@ -364,6 +502,12 @@
       return;
     }
     var detail = data.detail || [];
+    // v3.54 — 불러온 달을 달 칸에 맞추고, 원본 「급여월」도 그 달로 맞춘다(1월·7월 정근수당).
+    if (isYm(ym)) {
+      chosen = ym;
+      renderMonths();
+    }
+    var monthFit = syncPayMonth(ym);
     for (var i = 0; i < HOUR_IDS.length; i++) {
       var el = get(HOUR_IDS[i]);
       if (!el) continue;
@@ -396,8 +540,21 @@
     }
     finish();
     var suffix = data.version ? '(v' + data.version + ')' : '';
-    setStatus(shortYm(ym) + ' 근무표' + suffix + ' 최신 반영', 'live');
+    var fit = monthFit ? ' · 급여월 ' + Number(ym.slice(5, 7)) + '월' : '';
+    setStatus(ymLabel(ym) + ' 근무표' + suffix + ' 최신 반영' + fit, 'live');
     reconcileNote();
+  };
+
+  /**
+   * 다리가 서버의 달 목록(`app_config/personal_months`)을 알려 주는 자리 (v3.54).
+   * `{ ok:true, months:['2027-01','2026-12', …] }` — 달 칸에 그 달들을 더한다.
+   */
+  PW.months = function (payload) {
+    var data = payload || {};
+    var list = data.months || [];
+    serverMonths = [];
+    for (var i = 0; i < list.length; i++) serverMonths.push(String(list[i] || ''));
+    renderMonths();
   };
 
   /**
@@ -495,6 +652,7 @@
     lockName();
     watchOt();
     watchNotes();
+    requestMonths();
   }
 
   /**

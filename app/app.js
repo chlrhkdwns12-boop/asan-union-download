@@ -2399,7 +2399,10 @@
     if (!win || !doc) return;
     const boot = () => {
       if (!win.__pwScheduleAssist) return;
-      win.__pwScheduleHost = { load: (ym, name) => { loadPayrollSchedule(win, ym, name); } };
+      win.__pwScheduleHost = {
+        load: (ym, name) => { loadPayrollSchedule(win, ym, name); },
+        months: () => { loadPayrollMonths(win); }
+      };
       win.__pwScheduleAssist.install({
         name: S.name,
         admin: S.isAdmin,
@@ -2416,6 +2419,28 @@
 
   function psFail(win, ym, name, reason) {
     if (win.__pwScheduleAssist) win.__pwScheduleAssist.apply({ ok: false, ym: ym, name: name, reason: reason });
+  }
+
+  /**
+   * v1.4.7 — 계산기 달 칸에 **서버에 올라와 있는 달**을 알려 준다(안드로이드 v3.54 와 같은 길).
+   *  ① `app_config/personal_months` 색인(작은 문서 하나)을 서버에서 읽는다.
+   *  ② 못 읽으면 단체 표의 달 목록으로 물러선다(그래도 가진 달은 고를 수 있다).
+   * 화면은 이 답을 기다리지 않는다 — 이번 달 앞뒤는 이미 세워 두었다가, 답이 오면 달을 늘린다.
+   */
+  async function loadPayrollMonths(win) {
+    const keys = [];
+    try {
+      const snap = await db.doc('app_config/personal_months').get({ source: 'server' });
+      if (snap.exists) {
+        const list = snap.get('months');
+        (Array.isArray(list) ? list : []).forEach((m) => keys.push(m));
+      }
+    } catch (error) {
+      // 권한·오프라인 — 아래 단체 표 달 목록으로 물러선다.
+    }
+    try { scheduleMonths().forEach((m) => keys.push(m.month)); } catch (error) { /* 단체 표가 없어도 된다 */ }
+    if (!win.__pwScheduleAssist) return;
+    win.__pwScheduleAssist.months({ ok: keys.length > 0, months: keys });
   }
 
   /** 서버에서만 읽는다 — 개인 근무표가 바뀌면 다음에 누를 때 바로 새 값이 들어온다. */
