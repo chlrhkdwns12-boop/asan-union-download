@@ -10,7 +10,7 @@
  * · relayUrl: 안드로이드 앱이 쓰는 AI 챗봇 중계 서버(Apps Script).
  */
 window.APP_CONFIG = {
-  version: "1.4.5",
+  version: "1.5.0",
   firebase: {
     apiKey: "AIzaSyBzlvK5VPugrOn3DVT-_B0S7pDHp_dmyBI",
     authDomain: "asan-union-box.firebaseapp.com",

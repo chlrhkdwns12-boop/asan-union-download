@@ -2375,7 +2375,29 @@
         <span>인쇄·PDF 저장이 안 되면 <a href="payroll_calculator_2026.html" target="_blank" rel="noopener" style="color:#12489A;font-weight:700">계산기를 새 창으로 열기</a>를 눌러 주세요.</span>
       </div>`;
     // v1.4.6 — 안드로이드 v3.53 과 같은 「내 근무표 불러오기」를 계산기 안에 붙인다.
+    // v1.5.0 — 그 **앞에** 안드로이드 보조 스크립트(성명·사번·년차·처우개선비·경고 배너)를 넣는다.
     wirePayrollSchedule();
+  }
+
+  /* ------------------------------------------- 급여 계산기 · 보조 스크립트 (v1.5.0)
+     광준님 지시(2026-12-12): *"아이폰 웹앱에는 이 스크립트가 빠져 있어 처우개선비가 기본 7만 원에
+     머물고 1년/2년 표기·경고 배너가 없는 상태"* — 안드로이드 앱이 계산기에 넣는 네 스크립트를
+     웹앱에도 **똑같이** 넣는다.
+     · 파일은 안드로이드 Kotlin 원본에서 그대로 만든 `payroll_profile_assist.js` 하나다
+       (`asan-union-box/scripts/build_payroll_profile_assist.py`).
+     · 넣는 차례도 안드로이드 onPageFinished 와 같다 — 보조 스크립트가 **먼저**, 그 뒤에
+       「내 근무표 불러오기」가 성명 칸을 본인 이름으로 잠근다. */
+  function attachPayrollProfile(frame, done) {
+    const win = frame.contentWindow;
+    const doc = frame.contentDocument;
+    if (!win || !doc) { done(); return; }
+    if (win.__pwProfileAssist) { done(); return; }
+    const script = doc.createElement('script');
+    script.src = 'payroll_profile_assist.js';
+    // 보조 스크립트가 못 와도 계산기·근무표 연동은 그대로 쓴다(예전 판과 같은 화면).
+    script.onload = () => done();
+    script.onerror = () => done();
+    doc.head.appendChild(script);
   }
 
   /* ------------------------------------------------- 급여 계산기 · 내 근무표 연동 (v1.4.6)
@@ -2388,7 +2410,11 @@
   function wirePayrollSchedule() {
     const frame = document.getElementById('payrollFrame');
     if (!frame) return;
-    const attach = () => { try { attachPayrollSchedule(frame); } catch (error) { /* 계산기는 그대로 */ } };
+    const schedule = () => { try { attachPayrollSchedule(frame); } catch (error) { /* 계산기는 그대로 */ } };
+    const attach = () => {
+      // v1.5.0 — 보조 스크립트를 먼저 넣고, 끝나면(못 와도) 근무표 연동을 붙인다.
+      try { attachPayrollProfile(frame, schedule); } catch (error) { schedule(); }
+    };
     if (frame.contentDocument && frame.contentDocument.readyState === 'complete') attach();
     frame.addEventListener('load', attach);
   }

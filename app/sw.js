@@ -4,6 +4,9 @@
  *  · 화면 요청은 네트워크 먼저 → 3초 안에 못 받으면 담아 둔 사본(지하철·엘리베이터에서도 열린다).
  *  · Firebase·중계 서버(다른 주소)는 건드리지 않는다 — 데이터는 SDK 가 스스로 캐시한다.
  *
+ * v1.5.0(2026-12-12) — 급여계산기 보조 스크립트(`payroll_profile_assist.js`)를 껍데기에 넣는다
+ *   (안드로이드 앱이 계산기에 넣는 네 스크립트 — 성명→사번·근속 「N년차」·처우개선비 자동·경고 배너).
+ *   껍데기를 새 판으로 다시 담고 예전 판 캐시를 지운다. 판 이름을 올리지 않으면 폰에 옛 JS 가 남는다.
  * v1.4.9(2026-12-11) — 급여명세서 「시간 외 (연장) 근로수당」 줄 깨짐 고침(안드로이드 v3.56 과 같은 파일).
  *   근무표 막대의 `.pw-ot` 규칙을 `#pwScheduleBar .pw-ot` 로 한정했다. 껍데기를 새 판으로
  *   다시 담고 예전 판 캐시를 지운다.
@@ -21,7 +24,7 @@
  * v1.4.3(2026-12-09) — 「내 근무표」 단추 잘림 · 카드 단추 줄 수정. 껍데기(HTML·CSS·JS)를 새 판으로
  *   다시 담고 예전 판 캐시를 지운다. 판 이름을 올리지 않으면 폰에 옛 CSS 가 남아 수정이 안 보인다.
  */
-const VERSION = 'asan-union-pwa-v1.4.9-1';
+const VERSION = 'asan-union-pwa-v1.5.0-1';
 const SHELL = [
   './',
   './index.html',
@@ -31,6 +34,7 @@ const SHELL = [
   './manifest.webmanifest',
   './payroll_calculator_2026.html',
   './payroll_schedule_assist.js',
+  './payroll_profile_assist.js',
   './vendor/firebase-app-compat.js',
   './vendor/firebase-auth-compat.js',
   './vendor/firebase-firestore-compat.js',
