@@ -2374,6 +2374,99 @@
       <div class="payroll-note">
         <span>인쇄·PDF 저장이 안 되면 <a href="payroll_calculator_2026.html" target="_blank" rel="noopener" style="color:#12489A;font-weight:700">계산기를 새 창으로 열기</a>를 눌러 주세요.</span>
       </div>`;
+    // v1.4.6 — 안드로이드 v3.53 과 같은 「내 근무표 불러오기」를 계산기 안에 붙인다.
+    wirePayrollSchedule();
+  }
+
+  /* ------------------------------------------------- 급여 계산기 · 내 근무표 연동 (v1.4.6)
+     광준님 지시(2026-12-11): *"급여계산기에는 값을 저장할 필요가 없지 … 들어갔을 때 들어가서 확인
+     버튼을 하나 만들자고 … 그거를 눌렀을 때 쫘라락 개인 근무표가 연동이 돼서 계산하게."*
+     *"개인근무표가 변경이 되면 그것도 바로바로 반영될 수 있도록 연결해 놓고."*
+     · 계산기(iframe)는 안드로이드 앱과 **같은 파일**(`payroll_schedule_assist.js`)을 쓴다.
+     · 단추를 눌렀을 때만 서버에서 읽는다(source:'server') — 진입할 때 채우지 않는다.
+     · 일반 조합원은 본인 이름으로 잠기고, 관리자만 다른 조합원을 골라 불러온다. */
+  function wirePayrollSchedule() {
+    const frame = document.getElementById('payrollFrame');
+    if (!frame) return;
+    const attach = () => { try { attachPayrollSchedule(frame); } catch (error) { /* 계산기는 그대로 */ } };
+    if (frame.contentDocument && frame.contentDocument.readyState === 'complete') attach();
+    frame.addEventListener('load', attach);
+  }
+
+  function attachPayrollSchedule(frame) {
+    const win = frame.contentWindow;
+    const doc = frame.contentDocument;
+    if (!win || !doc) return;
+    const boot = () => {
+      if (!win.__pwScheduleAssist) return;
+      win.__pwScheduleHost = { load: (ym, name) => { loadPayrollSchedule(win, ym, name); } };
+      win.__pwScheduleAssist.install({
+        name: S.name,
+        admin: S.isAdmin,
+        available: true,
+        bridge: '__pwScheduleHost'
+      });
+    };
+    if (win.__pwScheduleAssist) { boot(); return; }
+    const script = doc.createElement('script');
+    script.src = 'payroll_schedule_assist.js';
+    script.onload = boot;
+    doc.head.appendChild(script);
+  }
+
+  function psFail(win, ym, name, reason) {
+    if (win.__pwScheduleAssist) win.__pwScheduleAssist.apply({ ok: false, ym: ym, name: name, reason: reason });
+  }
+
+  /** 서버에서만 읽는다 — 개인 근무표가 바뀌면 다음에 누를 때 바로 새 값이 들어온다. */
+  async function loadPayrollSchedule(win, ym, name) {
+    const mine = String(S.name || '').replace(/\s+/g, '');
+    const who = String(name || '').replace(/\s+/g, '');
+    if (!who) { psFail(win, ym, name, 'unknown'); return; }
+    if (!S.isAdmin && who !== mine) { psFail(win, ym, name, 'forbidden'); return; }
+    let uid = who === mine ? S.uid : '';
+    if (!uid) {
+      try {
+        const claim = await db.doc('name_claims/' + who).get({ source: 'server' });
+        uid = claim.exists ? String(claim.get('uid') || '') : '';
+      } catch (error) {
+        uid = '';
+      }
+    }
+    if (!uid) { psFail(win, ym, name, 'unknown'); return; }
+    let snap;
+    try {
+      snap = await db.doc('members/' + uid + '/personal_schedules/' + ym).get({ source: 'server' });
+    } catch (error) {
+      const code = (error && error.code) || '';
+      const reason = code === 'permission-denied' ? 'forbidden'
+        : (code === 'unavailable' || code === 'deadline-exceeded') ? 'offline' : 'failed';
+      psFail(win, ym, name, reason);
+      return;
+    }
+    if (!snap.exists) { psFail(win, ym, name, 'missing'); return; }
+    const data = snap.data() || {};
+    if (data.weightedHours === null || data.weightedHours === undefined) { psFail(win, ym, name, 'nohours'); return; }
+    const ext15 = Number(data.ext15Hours || 0);
+    const holiday = Number(data.holidayDayHours || 0);
+    const exec = Number(data.execHours || 0);
+    const weekday = (data.weekdayExtHours === null || data.weekdayExtHours === undefined)
+      ? Math.max(0, ext15 - holiday - exec) : Number(data.weekdayExtHours);
+    const night05 = Number(data.night05Hours || 0);
+    const night20 = Number(data.night20Hours || 0);
+    if (!win.__pwScheduleAssist) return;
+    win.__pwScheduleAssist.apply({
+      ok: true,
+      ym: ym,
+      name: name,
+      version: Number(data.version || 1),
+      detail: [weekday, night05, 0, holiday, night20, 0, 0],
+      extra: exec,
+      weighted: Number(data.weightedHours),
+      h1: ext15,
+      h05: night05,
+      h20: night20
+    });
   }
 
   /* ------------------------------------------------------------------ 조합원 명단 */

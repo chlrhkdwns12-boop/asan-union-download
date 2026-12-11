@@ -4,6 +4,8 @@
  *  · 화면 요청은 네트워크 먼저 → 3초 안에 못 받으면 담아 둔 사본(지하철·엘리베이터에서도 열린다).
  *  · Firebase·중계 서버(다른 주소)는 건드리지 않는다 — 데이터는 SDK 가 스스로 캐시한다.
  *
+ * v1.4.6(2026-12-11) — 급여계산기 「내 근무표 불러오기」(안드로이드 v3.53 과 같은 파일). 껍데기를 새 판으로
+ *   다시 담고 예전 판 캐시를 지운다.
  * v1.4.5(2026-12-10) — 홈 장 이동을 주소(`#/home/1`)에 남겨 뒤로가기가 안드로이드 v3.51 과 같은 차례로
  *   되감는다. 껍데기(HTML·CSS·JS)를 새 판으로 다시 담고 예전 판 캐시를 지운다.
  * v1.4.4(2026-12-10) — 카톡식 1:1 방 나가기·말 지우기 · 크게 보기 3탭(누적 횟수표). 껍데기를 새 판으로
@@ -11,7 +13,7 @@
  * v1.4.3(2026-12-09) — 「내 근무표」 단추 잘림 · 카드 단추 줄 수정. 껍데기(HTML·CSS·JS)를 새 판으로
  *   다시 담고 예전 판 캐시를 지운다. 판 이름을 올리지 않으면 폰에 옛 CSS 가 남아 수정이 안 보인다.
  */
-const VERSION = 'asan-union-pwa-v1.4.5-1';
+const VERSION = 'asan-union-pwa-v1.4.6-1';
 const SHELL = [
   './',
   './index.html',
@@ -20,6 +22,7 @@ const SHELL = [
   './app.js',
   './manifest.webmanifest',
   './payroll_calculator_2026.html',
+  './payroll_schedule_assist.js',
   './vendor/firebase-app-compat.js',
   './vendor/firebase-auth-compat.js',
   './vendor/firebase-firestore-compat.js',
