@@ -231,10 +231,12 @@
       // 환산시간 칸 바로 아래에 붙는 한 덩이 — 카드 안에서 튀지 않게 옅은 유리 톤.
       '#' + BAR_ID + '{margin:10px 0 2px;padding:11px 12px;border-radius:14px;' +
       'background:linear-gradient(180deg,#F7FAFF 0%,#EDF4FF 100%);border:1px solid #D6E4FA;}' +
-      '.pw-ot{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0;}' +
-      '.pw-ot dt{font-size:12.5px;font-weight:700;color:#3C4A5C;letter-spacing:-0.2px;}' +
-      '.pw-ot dd{margin:0;font-size:17px;font-weight:800;color:#1565C0;letter-spacing:-0.3px;}' +
-      '.pw-ot dd.is-blank{font-size:13px;font-weight:600;color:#8A94A3;}' +
+      // v3.56 — 막대 안으로만 한정한다. 명세서 표의 「시간 외 (연장) 근로수당」 줄이 같은 `pw-ot`
+      // 클래스를 쓰므로, 여기서 전역으로 잡으면 그 <tr> 이 display:flex 가 되어 줄이 깨진다.
+      '#' + BAR_ID + ' .pw-ot{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0;}' +
+      '#' + BAR_ID + ' .pw-ot dt{font-size:12.5px;font-weight:700;color:#3C4A5C;letter-spacing:-0.2px;}' +
+      '#' + BAR_ID + ' .pw-ot dd{margin:0;font-size:17px;font-weight:800;color:#1565C0;letter-spacing:-0.3px;}' +
+      '#' + BAR_ID + ' .pw-ot dd.is-blank{font-size:13px;font-weight:600;color:#8A94A3;}' +
       '.pw-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:9px;}' +
       '#' + MONTH_ID + '{flex:0 0 auto;width:auto;max-width:150px;height:34px;min-height:34px;margin:0;padding:0 6px;' +
       'border:1px solid #CBD8EC;border-radius:999px;background:#FFFFFF;color:#1B4F9C;font-size:12.5px;' +
