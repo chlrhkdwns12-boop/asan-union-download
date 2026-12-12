@@ -98,14 +98,42 @@
     flex:0 0 100%; height:100%; scroll-snap-align:center; scroll-snap-stop:always;
     display:flex; align-items:center; justify-content:center;
     padding:6px 10px 4px;
+    touch-action:pan-x pan-y;   /* 손가락 핀치 확대는 페이지가 직접 받는다 */
   }
   .slide img{
     display:block; width:auto; height:auto; max-width:100%; max-height:100%; object-fit:contain;
     border-radius:14px; background:#fff;
     box-shadow:0 10px 30px -14px rgba(16,38,90,.32), 0 1px 3px rgba(16,38,90,.07);
     -webkit-user-select:none; user-select:none; -webkit-touch-callout:none;
-    touch-action:manipulation;
+    touch-action:pan-x pan-y;
+    transform-origin:50% 50%;
   }
+
+  /* 확대 중 — 장 넘김 완전 잠금 */
+  .deck.zooming{ overflow-x:hidden; scroll-snap-type:none }
+  .deck.zooming .slide img{will-change:transform}
+
+  /* 확대 상태 알림 */
+  .zn{
+    position:fixed; left:50%; bottom:calc(74px + env(safe-area-inset-bottom));
+    transform:translate(-50%,8px);
+    display:inline-flex; align-items:center; gap:8px;
+    max-width:calc(100% - 24px);
+    padding:7px 7px 7px 13px; border-radius:999px;
+    background:rgba(15,23,42,.88); color:#fff;
+    font-size:12px; font-weight:700; letter-spacing:-.01em; line-height:1.2;
+    box-shadow:0 10px 24px -12px rgba(15,23,42,.7);
+    z-index:11; opacity:0; visibility:hidden; pointer-events:none;
+    transition:opacity .22s var(--ease), transform .22s var(--ease), visibility .22s;
+  }
+  .zn.on{opacity:1; visibility:visible; transform:translate(-50%,0); pointer-events:auto}
+  .zn b{font-variant-numeric:tabular-nums; color:#9EC5FF; font-weight:800}
+  .zn button{
+    flex:none; border:0; border-radius:999px; padding:5px 10px;
+    font:inherit; font-size:11.5px; font-weight:800;
+    background:#fff; color:#14326B; cursor:pointer;
+  }
+  .zn button[hidden]{display:none}
 
   /* 하단 컨트롤 */
   .foot{
@@ -269,7 +297,11 @@
     </button>
   </footer>
 
-  <div class="tip" id="tip">옆으로 밀어 넘기기 · 두 번 누르면 크게 보기</div>
+  <div class="tip" id="tip">옆으로 넘기기 · 두 손가락으로 확대</div>
+  <div class="zn" id="zn" role="status">
+    <span><b id="znz">확대 2.0×</b> · 이 장 고정</span>
+    <button type="button" id="znreset">1배로</button>
+  </div>
 </div>
 
 <!-- 확대 보기 -->
@@ -315,6 +347,9 @@
   var prevB  = document.getElementById('prev');
   var nextB  = document.getElementById('next');
   var tip    = document.getElementById('tip');
+  var zn     = document.getElementById('zn');
+  var znz    = document.getElementById('znz');
+  var znreset= document.getElementById('znreset');
   var viewer = document.getElementById('viewer');
   var vimg   = document.getElementById('vimg');
   var vscroll= document.getElementById('vscroll');
@@ -339,7 +374,7 @@
     b.setAttribute('role', 'tab');
     b.setAttribute('aria-label', (i + 1) + '장');
     b.textContent = (i + 1);
-    b.addEventListener('click', (function(k){ return function(){ go(k); }; })(i));
+    b.addEventListener('click', (function(k){ return function(){ navTo(k); }; })(i));
     dotsEl.appendChild(b);
     dots.push(b);
   }
@@ -362,19 +397,32 @@
     deck.scrollTo({ left: i * deck.clientWidth, behavior: smooth === false ? 'auto' : 'smooth' });
   }
 
+  /* 장을 옮길 때는 언제나 1배율로 돌아간 뒤 이동 */
+  function navTo(i){
+    i = Math.max(0, Math.min(N - 1, i));
+    resetDeckZoom();
+    go(i);
+  }
+
   var raf = 0;
   deck.addEventListener('scroll', function(){
     if (raf) return;
     raf = requestAnimationFrame(function(){
       raf = 0;
-      var i = Math.round(deck.scrollLeft / Math.max(1, deck.clientWidth));
+      var w = Math.max(1, deck.clientWidth);
+      if (deckLock){                       /* 확대 중 — 장 위치에 묶어 둔다 */
+        var t = idx * w;
+        if (Math.abs(deck.scrollLeft - t) > 1) deck.scrollLeft = t;
+        return;
+      }
+      var i = Math.round(deck.scrollLeft / w);
       if (i !== idx) render(i);
       hideTip();
     });
   }, { passive:true });
 
-  prevB.addEventListener('click', function(){ go(idx - 1); });
-  nextB.addEventListener('click', function(){ go(idx + 1); });
+  prevB.addEventListener('click', function(){ navTo(idx - 1); });
+  nextB.addEventListener('click', function(){ navTo(idx + 1); });
 
   document.addEventListener('keydown', function(e){
     if (viewer.classList.contains('on')){
@@ -383,32 +431,205 @@
       else if (e.key === 'ArrowRight'){ e.preventDefault(); step(1); }
       return;
     }
-    if (e.key === 'ArrowLeft')  { e.preventDefault(); go(idx - 1); }
-    if (e.key === 'ArrowRight') { e.preventDefault(); go(idx + 1); }
-    if (e.key === 'Home')       { e.preventDefault(); go(0); }
-    if (e.key === 'End')        { e.preventDefault(); go(N - 1); }
+    if (e.key === 'ArrowLeft')  { e.preventDefault(); navTo(idx - 1); }
+    if (e.key === 'ArrowRight') { e.preventDefault(); navTo(idx + 1); }
+    if (e.key === 'Home')       { e.preventDefault(); navTo(0); }
+    if (e.key === 'End')        { e.preventDefault(); navTo(N - 1); }
   });
 
-  /* ── 두 번 눌러 크게 보기 ─────────────────── */
+  /* ── 장 안 확대(두 손가락) · 확대 중엔 장 넘김 잠금 ───────
+     · 1배율(칸에 꼭 맞는 크기)보다 조금이라도 커지면 좌우 넘김을 잠그고
+       그 장 안에서만 위아래·좌우로 옮길 수 있다.
+     · 1배율로 줄이면 다시 옆으로 밀어 장을 넘길 수 있다. */
+  var DZMAX = 3, DZLOCK = 1.02;
+  var dz = 1, dx = 0, dy = 0;     /* 확대 배율 · 이동값 */
+  var gest = null;                 /* 진행 중인 손가락 동작 */
+  var deckLock = false;
+  var pinchEndAt = 0;
+
+  function curImg(){ return slides[idx] ? slides[idx].querySelector('img') : null; }
+
+  function zoomRatio(){
+    return (window.visualViewport && window.visualViewport.scale) || 1;
+  }
+
+  function slideCenter(){
+    var r = slides[idx].getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }
+
+  function dzBounds(){
+    var im = curImg(), sl = slides[idx];
+    if (!im || !sl) return { mw:0, mh:0 };
+    var r = sl.getBoundingClientRect();
+    return {
+      mw: Math.max(0, (im.offsetWidth  * dz - r.width)  / 2),
+      mh: Math.max(0, (im.offsetHeight * dz - r.height) / 2)
+    };
+  }
+
+  function dzClamp(){
+    var b = dzBounds();
+    dx = Math.max(-b.mw, Math.min(b.mw, dx));
+    dy = Math.max(-b.mh, Math.min(b.mh, dy));
+  }
+
+  function dzPaint(){
+    var im = curImg();
+    if (!im) return;
+    if (dz <= 1.0001){
+      dz = 1; dx = 0; dy = 0;
+      im.style.transform = '';
+    } else {
+      im.style.transform =
+        'translate3d(' + dx.toFixed(2) + 'px,' + dy.toFixed(2) + 'px,0) scale(' + dz.toFixed(3) + ')';
+    }
+    lockDeck(dz > 1.0001 || zoomRatio() > DZLOCK);
+    paintZn();
+  }
+
+  function resetDeckZoom(){
+    if (dz === 1 && !deckLock) return;
+    dz = 1; dx = 0; dy = 0;
+    var im = curImg();
+    if (im) im.style.transform = '';
+    lockDeck(zoomRatio() > DZLOCK);
+    paintZn();
+  }
+
+  function lockDeck(on){
+    if (on === deckLock) return;
+    deckLock = on;
+    if (on) deck.classList.add('zooming');
+    else    deck.classList.remove('zooming');
+    deck.scrollLeft = idx * Math.max(1, deck.clientWidth);
+    if (on) hideTip();
+    paintZn();
+  }
+
+  function paintZn(){
+    var nat = dz <= 1.0001 && zoomRatio() > DZLOCK;
+    var on  = (dz > 1.0001 || nat) && !viewer.classList.contains('on');
+    if (!on){ zn.classList.remove('on'); return; }
+    if (nat){
+      znz.textContent = '확대 중';
+      znreset.hidden = true;
+    } else {
+      znz.textContent = '확대 ' + dz.toFixed(1) + '×';
+      znreset.hidden = false;
+    }
+    zn.classList.add('on');
+  }
+
+  function twoF(e){
+    var a = e.touches[0], b = e.touches[1];
+    return {
+      x: (a.clientX + b.clientX) / 2,
+      y: (a.clientY + b.clientY) / 2,
+      d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1
+    };
+  }
+
+  deck.addEventListener('touchstart', function(e){
+    hideTip();
+    if (e.touches.length >= 2){
+      var t = twoF(e);
+      gest = { mode:'pinch', d0:t.d, s0:dz, x0:dx, y0:dy };
+      lockDeck(true);                 /* 두 손가락이 닿는 순간 잠금 */
+    } else if (e.touches.length === 1){
+      gest = (dz > 1.0001)
+        ? { mode:'pan', px:e.touches[0].clientX, py:e.touches[0].clientY, x0:dx, y0:dy }
+        : { mode:'scroll' };
+    }
+  }, { passive:true });
+
+  deck.addEventListener('touchmove', function(e){
+    if (!gest) return;
+    if (gest.mode === 'pinch'){
+      if (e.touches.length < 2) return;
+      e.preventDefault();
+      var t  = twoF(e);
+      var s  = Math.max(1, Math.min(DZMAX, gest.s0 * (t.d / gest.d0)));
+      var c  = slideCenter();
+      var qx = t.x - c.x, qy = t.y - c.y;
+      var k  = s / gest.s0;
+      dz = s;
+      dx = qx - (qx - gest.x0) * k;
+      dy = qy - (qy - gest.y0) * k;
+      dzClamp();
+      dzPaint();
+    } else if (gest.mode === 'pan' && e.touches.length === 1){
+      e.preventDefault();
+      dx = gest.x0 + (e.touches[0].clientX - gest.px);
+      dy = gest.y0 + (e.touches[0].clientY - gest.py);
+      dzClamp();
+      dzPaint();
+    }
+  }, { passive:false });
+
+  deck.addEventListener('touchend', function(e){
+    if (!gest) return;
+    if (gest.mode === 'pinch'){
+      if (e.touches.length >= 2) return;
+      pinchEndAt = Date.now();
+      if (dz <= DZLOCK) resetDeckZoom();          /* 1배율로 돌아오면 잠금 해제 */
+      if (e.touches.length === 1 && dz > 1.0001){
+        gest = { mode:'pan', px:e.touches[0].clientX, py:e.touches[0].clientY, x0:dx, y0:dy };
+        return;
+      }
+      gest = null;
+      return;
+    }
+    if (e.touches.length === 0){
+      if (gest.mode === 'pan' && dz <= DZLOCK) resetDeckZoom();
+      gest = null;
+    }
+  }, { passive:true });
+
+  deck.addEventListener('touchcancel', function(){
+    gest = null;
+    pinchEndAt = Date.now();
+    if (dz <= DZLOCK) resetDeckZoom();
+  }, { passive:true });
+
+  znreset.addEventListener('click', function(){ resetDeckZoom(); });
+
+  /* 두 번 눌러 — 1배율이면 크게 보기, 확대 중이면 1배율로 */
   var lastTap = 0, lastX = 0, lastY = 0;
   deck.addEventListener('pointerup', function(e){
     if (e.pointerType === 'mouse') return;
+    if (Date.now() - pinchEndAt < 450) return;
+    if (gest && gest.mode === 'pan') return;
     var t = Date.now();
-    if (t - lastTap < 320 && Math.abs(e.clientX - lastX) < 32 && Math.abs(e.clientY - lastY) < 32){
+    if (t - lastTap < 330 && Math.abs(e.clientX - lastX) < 34 && Math.abs(e.clientY - lastY) < 34){
       lastTap = 0;
-      openViewer(idx);
+      if (dz > 1.0001) resetDeckZoom();
+      else openViewer(idx);
     } else {
       lastTap = t; lastX = e.clientX; lastY = e.clientY;
     }
   }, { passive:true });
 
-  deck.addEventListener('dblclick', function(){ openViewer(idx); });
+  deck.addEventListener('dblclick', function(){
+    if (dz > 1.0001) resetDeckZoom();
+    else openViewer(idx);
+  });
+
+  /* 창 크기가 바뀌면 확대는 접는다 */
+  if (window.visualViewport){
+    window.visualViewport.addEventListener('resize', function(){
+      if (dz <= 1.0001) lockDeck(zoomRatio() > DZLOCK);
+      paintZn();
+    });
+  }
 
   /* ── 확대 보기 ────────────────────────────── */
   function openViewer(i){
+    resetDeckZoom();
     viewer.classList.add('on');
     viewer.setAttribute('aria-hidden', 'false');
     showInViewer(i);
+    paintZn();
     var h = document.getElementById('vhint');
     if (h){ h.classList.remove('off'); setTimeout(function(){ h.classList.add('off'); }, 3200); }
   }
@@ -416,6 +637,7 @@
   function closeViewer(){
     viewer.classList.remove('on');
     viewer.setAttribute('aria-hidden', 'true');
+    paintZn();
   }
 
   function showInViewer(i){
@@ -436,9 +658,13 @@
   function step(d){
     var i = idx + d;
     if (i < 0 || i > N - 1) return;
+    resetDeckZoom();
     render(i);
     deck.scrollTo({ left: i * deck.clientWidth, behavior:'auto' });
   }
+
+  /* 확대 보기의 폭이 화면보다 넓은가(확대되어 옆으로 움직여야 하는가) */
+  function vZoomed(){ return vscroll.scrollWidth > vscroll.clientWidth + 2; }
 
   function applyZoom(){ vscroll.style.setProperty('--z', zoom); }
 
@@ -493,6 +719,23 @@
   vscroll.addEventListener('pointercancel', endDrag);
   vscroll.addEventListener('pointerleave', endDrag);
 
+  /* 확대 보기 — 확대 중엔 끌어서 옮기기만, 칸에 다 들어오면 좌우로 밀어 장 넘김 */
+  var vsw = null;
+  vscroll.addEventListener('touchstart', function(e){
+    vsw = (e.touches.length === 1)
+      ? { x:e.touches[0].clientX, y:e.touches[0].clientY, fits:!vZoomed() }
+      : null;
+  }, { passive:true });
+  vscroll.addEventListener('touchend', function(e){
+    var s = vsw; vsw = null;
+    if (!s || !s.fits) return;
+    var t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    var mx = t.clientX - s.x, my = t.clientY - s.y;
+    if (Math.abs(mx) >= 56 && Math.abs(my) <= Math.abs(mx) * 0.75) step(mx < 0 ? 1 : -1);
+  }, { passive:true });
+  vscroll.addEventListener('touchcancel', function(){ vsw = null; }, { passive:true });
+
   /* ── 첫 안내 ─────────────────────────────── */
   var tipGone = false;
   function hideTip(){
@@ -517,10 +760,12 @@
 
   var rt = 0;
   window.addEventListener('resize', function(){
+    resetDeckZoom();
     clearTimeout(rt);
     rt = setTimeout(function(){ deck.scrollTo({ left: idx * deck.clientWidth, behavior:'auto' }); }, 120);
   });
   window.addEventListener('orientationchange', function(){
+    resetDeckZoom();
     setTimeout(function(){ deck.scrollTo({ left: idx * deck.clientWidth, behavior:'auto' }); }, 260);
   });
 })();
