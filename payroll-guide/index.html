@@ -29,7 +29,7 @@
 
 <link rel="icon" href="../icon.png">
 <link rel="apple-touch-icon" href="../icon.png">
-<link rel="preload" as="image" href="img/p1.webp" fetchpriority="high">
+<link rel="preload" as="image" href="img/p1.avif" type="image/avif" fetchpriority="high">
 <style>
   :root{
     --ink:#0F172A; --ink-soft:#33405A; --sub:#66748B; --muted:#93A0B4;
@@ -96,24 +96,27 @@
   .deck::-webkit-scrollbar{display:none; width:0; height:0}
   .slide{
     flex:0 0 100%; height:100%; scroll-snap-align:center; scroll-snap-stop:always;
+    min-width:0; min-height:0;   /* 확대한 그림이 칸 자체를 넓히지 않게 */
     display:flex; align-items:center; justify-content:center;
     padding:6px 10px 4px;
     touch-action:pan-x pan-y;   /* 손가락 핀치 확대는 페이지가 직접 받는다 */
   }
+  .slide picture{display:contents}
   .slide img{
-    display:block; width:auto; height:auto; max-width:100%; max-height:100%; object-fit:contain;
+    display:block; flex:none; width:auto; height:auto; max-width:100%; max-height:100%; object-fit:contain;
     border-radius:14px; background:#fff;
     box-shadow:0 10px 30px -14px rgba(16,38,90,.32), 0 1px 3px rgba(16,38,90,.07);
     -webkit-user-select:none; user-select:none; -webkit-touch-callout:none;
     touch-action:pan-x pan-y;
     transform-origin:50% 50%;
   }
+  /* 확대한 그림은 칸 밖으로 나가도 잘리지 않게 */
+  .slide img{image-rendering:auto}
 
   /* 확대 중 — 장 넘김 완전 잠금 */
   .deck.zooming{ overflow-x:hidden; scroll-snap-type:none }
-  .deck.zooming .slide{position:relative; z-index:0}
-  .deck.zooming .slide.cur{z-index:2}
-  .deck.zooming .slide img{will-change:transform}
+  .deck.zooming .slide{position:relative; z-index:0; overflow:visible}
+  .deck.zooming .slide.cur{z-index:2; overflow:visible}
 
   /* 확대 상태 알림 */
   .zn{
@@ -270,16 +273,28 @@
 
   <main class="deck" id="deck" aria-label="급여 계산기 사용법 4장">
     <section class="slide" aria-label="1단계 내 통상시급 알아보기">
-      <img src="img/p1.webp" width="2800" height="3961" alt="1단계 — 내 통상시급 알아보기. 호봉·근속·촉탁 여부·처우개선비를 고르면 통상시급이 나옵니다." fetchpriority="high" decoding="async">
+      <picture>
+        <source srcset="img/p1.avif" type="image/avif">
+        <img src="img/p1.webp" width="5000" height="7072" alt="1단계 — 내 통상시급 알아보기. 호봉·근속·촉탁 여부·처우개선비를 고르면 통상시급이 나옵니다." fetchpriority="high" decoding="async">
+      </picture>
     </section>
     <section class="slide" aria-label="2단계 연장·수당 계산, 내 근무표 불러오기">
-      <img src="img/p2.webp" width="2800" height="3961" alt="2단계 — 연장·수당 계산. 내 근무표를 불러오면 환산시간과 연장·특근 수당이 한 번에 계산됩니다." decoding="async">
+      <picture>
+        <source srcset="img/p2.avif" type="image/avif">
+        <img src="img/p2.webp" width="5000" height="7072" alt="2단계 — 연장·수당 계산. 내 근무표를 불러오면 환산시간과 연장·특근 수당이 한 번에 계산됩니다." decoding="async">
+      </picture>
     </section>
     <section class="slide" aria-label="3단계 세금 입력, 내 급여명세서 뽑기">
-      <img src="img/p3.webp" width="2800" height="3961" alt="3단계 — 세금 입력과 내 급여명세서 뽑기. 부양가족·개인 공제를 넣고 완료·급여명세서 보기를 누릅니다." decoding="async">
+      <picture>
+        <source srcset="img/p3.avif" type="image/avif">
+        <img src="img/p3.webp" width="5000" height="7072" alt="3단계 — 세금 입력과 내 급여명세서 뽑기. 부양가족 수·자녀 수와 개인 공제(4대보험 저장·불러오기)를 넣고, 내 지난 명세서에 저장한 뒤 완료·급여명세서 보기를 누릅니다." decoding="async">
+      </picture>
     </section>
     <section class="slide" aria-label="4단계 완성된 급여명세서, 인쇄·PDF 저장">
-      <img src="img/p4.webp" width="2800" height="3961" alt="4단계 — 완성된 급여명세서. 인쇄·PDF 저장을 누르면 실제 명세서 양식으로 나옵니다." decoding="async">
+      <picture>
+        <source srcset="img/p4.avif" type="image/avif">
+        <img src="img/p4.webp" width="5000" height="7072" alt="4단계 — 완성된 급여명세서. 인쇄·PDF 저장을 누르면 실제 명세서 양식으로 나옵니다." decoding="async">
+      </picture>
     </section>
   </main>
 
@@ -315,7 +330,7 @@
     </div>
   </div>
   <div class="vscroll" id="vscroll">
-    <img id="vimg" width="2800" height="3961" alt="급여 계산기 사용법 크게 보기">
+    <img id="vimg" width="5000" height="7072" alt="급여 계산기 사용법 크게 보기">
   </div>
   <div class="vfoot">
     <button class="vbtn" id="vprev" type="button" aria-label="이전 장">‹ 이전</button>
@@ -365,7 +380,7 @@
 
   var idx = 0;
   var zoom = 240;
-  var ZMIN = 100, ZMAX = 400;
+  var ZMIN = 100, ZMAX = 1600;   /* 확대 보기 — 배율 제한 없이(px 비율 1600%) */
 
   /* ── 번호 탭 ─────────────────────────────── */
   var dots = [];
@@ -442,12 +457,20 @@
   /* ── 장 안 확대(두 손가락) · 확대 중엔 장 넘김 잠금 ───────
      · 1배율(칸에 꼭 맞는 크기)보다 조금이라도 커지면 좌우 넘김을 잠그고
        그 장 안에서만 위아래·좌우로 옮길 수 있다.
-     · 1배율로 줄이면 다시 옆으로 밀어 장을 넘길 수 있다. */
-  var DZMAX = 3, DZLOCK = 1.02;
+     · 1배율로 줄이면 다시 옆으로 밀어 장을 넘길 수 있다.
+     · **배율 제한 없음** — 손가락이 벌어지는 만큼 계속 커진다. 경계(그림 밖)로는
+       pan 이 나가지 않게 dx·dy 만 묶는다.
+     · 크기는 transform(scale) 이 아니라 **그림의 실제 크기(width/height)** 로 바꾼다.
+       transform 으로 키우면 브라우저가 1배율에서 그려 둔 낮은 해상도 비트맵을 그대로
+       늘려 글씨가 흐려진다 — 크기를 바꾸면 화면 해상도에 맞춰 다시 그린다.
+       (원본이 4000px 이라 3~4배까지는 화면 화소를 그대로 채운다.) */
+  var DZMAX = 16, DZLOCK = 1.02;   /* 배율 상한 없음 — 16배까지 손가락 그대로 */
   var dz = 1, dx = 0, dy = 0;     /* 확대 배율 · 이동값 */
+  var baseW = 0, baseH = 0;        /* 1배율일 때 그림의 CSS 크기 */
   var gest = null;                 /* 진행 중인 손가락 동작 */
   var deckLock = false;
   var pinchEndAt = 0;
+  var paintQueued = false;
 
   function curImg(){ return slides[idx] ? slides[idx].querySelector('img') : null; }
 
@@ -460,13 +483,22 @@
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
   }
 
+  /* 1배율 상태의 그림 크기를 잰다 — 확대를 시작할 때 한 번. */
+  function measureBase(im){
+    im.style.width = ''; im.style.height = '';
+    im.style.maxWidth = ''; im.style.maxHeight = '';
+    im.style.transform = '';
+    baseW = im.offsetWidth;
+    baseH = im.offsetHeight;
+  }
+
   function dzBounds(){
-    var im = curImg(), sl = slides[idx];
-    if (!im || !sl) return { mw:0, mh:0 };
+    var sl = slides[idx];
+    if (!sl || !baseW) return { mw:0, mh:0 };
     var r = sl.getBoundingClientRect();
     return {
-      mw: Math.max(0, (im.offsetWidth  * dz - r.width)  / 2),
-      mh: Math.max(0, (im.offsetHeight * dz - r.height) / 2)
+      mw: Math.max(0, (baseW * dz - r.width)  / 2),
+      mh: Math.max(0, (baseH * dz - r.height) / 2)
     };
   }
 
@@ -481,20 +513,37 @@
     if (!im) return;
     if (dz <= 1.0001){
       dz = 1; dx = 0; dy = 0;
+      baseW = 0; baseH = 0;
+      im.style.width = ''; im.style.height = '';
+      im.style.maxWidth = ''; im.style.maxHeight = '';
       im.style.transform = '';
     } else {
-      im.style.transform =
-        'translate3d(' + dx.toFixed(2) + 'px,' + dy.toFixed(2) + 'px,0) scale(' + dz.toFixed(3) + ')';
+      if (!baseW) measureBase(im);
+      im.style.maxWidth = 'none';
+      im.style.maxHeight = 'none';
+      im.style.width  = (baseW * dz).toFixed(1) + 'px';
+      im.style.height = (baseH * dz).toFixed(1) + 'px';
+      im.style.transform = 'translate3d(' + dx.toFixed(2) + 'px,' + dy.toFixed(2) + 'px,0)';
     }
     lockDeck(dz > 1.0001 || zoomRatio() > DZLOCK);
     paintZn();
   }
 
+  function schedulePaint(){
+    if (paintQueued) return;
+    paintQueued = true;
+    requestAnimationFrame(function(){ paintQueued = false; dzPaint(); });
+  }
+
   function resetDeckZoom(){
     if (dz === 1 && !deckLock) return;
-    dz = 1; dx = 0; dy = 0;
+    dz = 1; dx = 0; dy = 0; baseW = 0; baseH = 0;
     var im = curImg();
-    if (im) im.style.transform = '';
+    if (im){
+      im.style.width = ''; im.style.height = '';
+      im.style.maxWidth = ''; im.style.maxHeight = '';
+      im.style.transform = '';
+    }
     lockDeck(zoomRatio() > DZLOCK);
     paintZn();
   }
@@ -537,6 +586,7 @@
     hideTip();
     if (e.touches.length >= 2){
       var t = twoF(e);
+      if (!baseW){ var im0 = curImg(); if (im0) measureBase(im0); }
       gest = { mode:'pinch', d0:t.d, s0:dz, x0:dx, y0:dy };
       lockDeck(true);                 /* 두 손가락이 닿는 순간 잠금 */
     } else if (e.touches.length === 1){
@@ -560,13 +610,13 @@
       dx = qx - (qx - gest.x0) * k;
       dy = qy - (qy - gest.y0) * k;
       dzClamp();
-      dzPaint();
+      schedulePaint();
     } else if (gest.mode === 'pan' && e.touches.length === 1){
       e.preventDefault();
       dx = gest.x0 + (e.touches[0].clientX - gest.px);
       dy = gest.y0 + (e.touches[0].clientY - gest.py);
       dzClamp();
-      dzPaint();
+      schedulePaint();
     }
   }, { passive:false });
 
@@ -576,6 +626,7 @@
       if (e.touches.length >= 2) return;
       pinchEndAt = Date.now();
       if (dz <= DZLOCK) resetDeckZoom();          /* 1배율로 돌아오면 잠금 해제 */
+      else dzPaint();                              /* 손을 뗀 뒤 화면 해상도로 다시 그린다 */
       if (e.touches.length === 1 && dz > 1.0001){
         gest = { mode:'pan', px:e.touches[0].clientX, py:e.touches[0].clientY, x0:dx, y0:dy };
         return;
