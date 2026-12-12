@@ -111,6 +111,8 @@
 
   /* 확대 중 — 장 넘김 완전 잠금 */
   .deck.zooming{ overflow-x:hidden; scroll-snap-type:none }
+  .deck.zooming .slide{position:relative; z-index:0}
+  .deck.zooming .slide.cur{z-index:2}
   .deck.zooming .slide img{will-change:transform}
 
   /* 확대 상태 알림 */
@@ -500,6 +502,7 @@
   function lockDeck(on){
     if (on === deckLock) return;
     deckLock = on;
+    for (var k = 0; k < slides.length; k++) slides[k].classList.toggle('cur', on && k === idx);
     if (on) deck.classList.add('zooming');
     else    deck.classList.remove('zooming');
     deck.scrollLeft = idx * Math.max(1, deck.clientWidth);
