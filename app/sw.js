@@ -23,8 +23,14 @@
  *   다시 담고 예전 판 캐시를 지운다(판 이름을 올리지 않으면 폰에 옛 CSS·JS 가 남는다).
  * v1.4.3(2026-12-09) — 「내 근무표」 단추 잘림 · 카드 단추 줄 수정. 껍데기(HTML·CSS·JS)를 새 판으로
  *   다시 담고 예전 판 캐시를 지운다. 판 이름을 올리지 않으면 폰에 옛 CSS 가 남아 수정이 안 보인다.
+ * v1.5.1(2026-12-12) — 급여계산기 「4대보험 저장 · 불러오기」(`payroll_deduction_assist.js`, 안드로이드 v3.57 과
+ *   같은 파일)를 껍데기에 넣는다. 국민연금·건강보험·장기요양·고용보험 네 금액을 본인 계정
+ *   (`members/{uid}/payroll_deductions/insurance`)에 담아 두고 다음 달에 그대로 채운다.
+ *   같은 판에서 「내 지난 명세서 저장·불러오기」(`payroll_slip_shelf.js`)도 아이폰에 처음 들어간다 —
+ *   안드로이드와 같은 문서(`members/{uid}/payroll_slips/{ym}`)에 담고, 저장 직후 목록을 서버에서 다시 읽는다.
+ *   껍데기를 새 판으로 다시 담고 예전 판 캐시를 지운다.
  */
-const VERSION = 'asan-union-pwa-v1.5.0-1';
+const VERSION = 'asan-union-pwa-v1.5.1-1';
 const SHELL = [
   './',
   './index.html',
@@ -35,6 +41,8 @@ const SHELL = [
   './payroll_calculator_2026.html',
   './payroll_schedule_assist.js',
   './payroll_profile_assist.js',
+  './payroll_deduction_assist.js',
+  './payroll_slip_shelf.js',
   './vendor/firebase-app-compat.js',
   './vendor/firebase-auth-compat.js',
   './vendor/firebase-firestore-compat.js',

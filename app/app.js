@@ -2411,9 +2411,15 @@
     const frame = document.getElementById('payrollFrame');
     if (!frame) return;
     const schedule = () => { try { attachPayrollSchedule(frame); } catch (error) { /* 계산기는 그대로 */ } };
+    // v1.5.1 — 4대보험 저장·불러오기(안드로이드 v3.57 과 같은 파일).
+    const deductions = () => { try { attachPayrollDeductions(frame); } catch (error) { /* 계산기는 그대로 */ } };
+    // v1.5.1 — 「내 지난 명세서 저장·불러오기」. 아이폰에는 앱의 별도 페이지가 없어 카드가 목록까지 그린다.
+    const shelf = () => { try { attachPayrollSlipShelf(frame); } catch (error) { /* 계산기는 그대로 */ } };
     const attach = () => {
       // v1.5.0 — 보조 스크립트를 먼저 넣고, 끝나면(못 와도) 근무표 연동을 붙인다.
-      try { attachPayrollProfile(frame, schedule); } catch (error) { schedule(); }
+      // v1.5.1 — 그 뒤에 4대보험 단추를 붙인다(개인 공제 칸은 서로 겹치지 않는다).
+      const both = () => { schedule(); deductions(); shelf(); };
+      try { attachPayrollProfile(frame, both); } catch (error) { both(); }
     };
     if (frame.contentDocument && frame.contentDocument.readyState === 'complete') attach();
     frame.addEventListener('load', attach);
@@ -2441,6 +2447,211 @@
     script.src = 'payroll_schedule_assist.js';
     script.onload = boot;
     doc.head.appendChild(script);
+  }
+
+  /* ---------------------------------------- 급여 계산기 · 4대보험 저장·불러오기 (v1.5.1)
+     광준님 지시(2026-12-12): *"국민연금 4대보험 공제 있잖아 … 그 4개 보험을 … 입력을 한 다음에 저장할
+     수 있게, 옆에 자기 계정에. … 다음에 계산할 때 불러오기 해버리면 또 명세서 보고 안 적어도 그거
+     금액 그대로 세금에 공제 액수에 4대보험에 넣으면 되잖아."*
+     · 계산기(iframe)는 안드로이드 앱과 **같은 파일**(`payroll_deduction_assist.js`)을 쓴다.
+     · 저장 곳은 본인 계정 한 곳 — `members/{uid}/payroll_deductions/insurance`(규칙이 본인만 연다).
+     · 단추를 눌렀을 때만 서버를 읽고 쓴다. 로그인 전에는 화면이 이 기기에 저장한다. */
+  function attachPayrollDeductions(frame) {
+    const win = frame.contentWindow;
+    const doc = frame.contentDocument;
+    if (!win || !doc) return;
+    const boot = () => {
+      if (!win.PayrollDeductions) return;
+      win.__pwDeductionHost = {
+        save: (payload) => {
+          let values = {};
+          try { values = JSON.parse(payload || '{}'); } catch (error) { values = {}; }
+          savePayrollDeduction(win, values);
+        },
+        load: () => { loadPayrollDeduction(win); }
+      };
+      win.PayrollDeductions.install({
+        name: S.name,
+        admin: S.isAdmin,
+        available: true,
+        signedIn: !!S.uid,
+        bridge: '__pwDeductionHost'
+      });
+    };
+    if (win.PayrollDeductions) { boot(); return; }
+    const script = doc.createElement('script');
+    script.src = 'payroll_deduction_assist.js';
+    script.onload = boot;
+    doc.head.appendChild(script);
+  }
+
+  function dedFail(win, reason) {
+    if (win.PayrollDeductions) win.PayrollDeductions.apply({ ok: false, reason: reason });
+  }
+
+  /** 네 금액을 본인 계정에 담는다 — 규칙이 보는 모양 그대로(정수·ownerUid·서버 시각). */
+  async function savePayrollDeduction(win, payload) {
+    const values = {
+      pension: Math.round(Number(payload.pension) || 0),
+      health: Math.round(Number(payload.health) || 0),
+      care: Math.round(Number(payload.care) || 0),
+      employment: Math.round(Number(payload.employment) || 0)
+    };
+    if (!S.uid) {
+      win.PayrollDeductions.saved({ ok: false, reason: 'unavailable' });
+      return;
+    }
+    const total = values.pension + values.health + values.care + values.employment;
+    if (!total) {
+      win.PayrollDeductions.saved({ ok: false, reason: 'empty', message: '국민연금·건강보험·장기요양·고용보험 금액을 먼저 넣어 주세요.' });
+      return;
+    }
+    try {
+      await db.doc('members/' + S.uid + '/payroll_deductions/insurance').set({
+        pension: values.pension,
+        health: values.health,
+        care: values.care,
+        employment: values.employment,
+        ownerUid: S.uid,
+        savedAt: firebase.firestore.FieldValue.serverTimestamp(),
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+      win.PayrollDeductions.saved({ ok: true, savedAt: Date.now(), values: values });
+    } catch (error) {
+      const code = (error && error.code) || '';
+      const reason = code === 'permission-denied' ? 'forbidden'
+        : (code === 'unavailable' || code === 'deadline-exceeded') ? 'offline' : 'failed';
+      win.PayrollDeductions.saved({ ok: false, reason: reason });
+    }
+  }
+
+  /** 서버에서만 읽는다 — 저장해 둔 금액이 다음에 바로 온다. */
+  async function loadPayrollDeduction(win) {
+    if (!S.uid) { dedFail(win, 'unavailable'); return; }
+    let snap;
+    try {
+      snap = await db.doc('members/' + S.uid + '/payroll_deductions/insurance').get({ source: 'server' });
+    } catch (error) {
+      const code = (error && error.code) || '';
+      const reason = code === 'permission-denied' ? 'forbidden'
+        : (code === 'unavailable' || code === 'deadline-exceeded') ? 'offline' : 'failed';
+      dedFail(win, reason);
+      return;
+    }
+    if (!snap.exists) { dedFail(win, 'missing'); return; }
+    const data = snap.data() || {};
+    const at = toDate(data.savedAt) || toDate(data.updatedAt);
+    if (!win.PayrollDeductions) return;
+    win.PayrollDeductions.apply({
+      ok: true,
+      pension: Number(data.pension || 0),
+      health: Number(data.health || 0),
+      care: Number(data.care || 0),
+      employment: Number(data.employment || 0),
+      savedAt: at ? at.getTime() : 0
+    });
+  }
+
+  /* -------------------------------- 급여 계산기 · 내 지난 명세서 저장·불러오기 (v1.5.1)
+     광준님 지시(2026-12-12): *"현재 명세서 저장을 한 번이라도 누르면 계정에 저장이 돼야 하고, 지금 누르고
+     불러오기 눌러도 바로 떠야 한다."* · *"여러 번 누르면 제일 마지막에 누른 걸 최신본으로 그것만 저장해라."*
+     · 안드로이드 앱과 **같은 문서**(`members/{uid}/payroll_slips/{ym}`)에 담는다 — 서로 불러올 수 있다.
+     · 문서 id 가 달(`ym`)이라 여러 번 눌러도 한 건만 남고 마지막 값이 최신본이 된다(set = 덮어쓰기).
+     · 저장이 끝나면 목록을 곧바로 **서버에서** 다시 읽어 세운다(기다리지 않는다). */
+  function attachPayrollSlipShelf(frame) {
+    const win = frame.contentWindow;
+    const doc = frame.contentDocument;
+    if (!win || !doc) return;
+    const boot = () => {
+      if (!win.PayrollSlipShelf) return;
+      win.PayrollSlipShelf.install({
+        signedIn: !!S.uid,
+        host: {
+          save: (payload) => { savePayrollSlip(win, payload); },
+          list: () => { listPayrollSlips(win); },
+          open: (ym) => { openPayrollSlip(win, ym); }
+        }
+      });
+    };
+    if (win.PayrollSlipShelf) { boot(); return; }
+    const script = doc.createElement('script');
+    script.src = 'payroll_slip_shelf.js';
+    script.onload = boot;
+    doc.head.appendChild(script);
+  }
+
+  /** 현재 명세서를 본인 계정에 담는다 — 규칙이 보는 모양 그대로(값은 문자열 map, 시각은 서버). */
+  async function savePayrollSlip(win, payloadText) {
+    const say = (ok, message) => {
+      if (win.PayrollSlipShelf) win.PayrollSlipShelf.saved({ ok: ok, message: message });
+    };
+    if (!S.uid) { say(false, '로그인하면 내 계정에 명세서를 저장할 수 있습니다.'); return; }
+    let data = null;
+    try { data = JSON.parse(payloadText || '{}'); } catch (error) { data = null; }
+    if (!data || !data.ym) { say(false, '저장할 값을 읽지 못했습니다.'); return; }
+    const values = {};
+    const source = data.values || {};
+    Object.keys(source).slice(0, 40).forEach((key) => {
+      values[key] = String(source[key] === null || source[key] === undefined ? '' : source[key]);
+    });
+    const now = firebase.firestore.FieldValue.serverTimestamp();
+    try {
+      await db.doc('members/' + S.uid + '/payroll_slips/' + data.ym).set({
+        ym: String(data.ym),
+        title: String(data.title || '').slice(0, 60),
+        net: Math.round(Number(data.net) || 0),
+        gross: Math.round(Number(data.gross) || 0),
+        deductions: Math.round(Number(data.deductions) || 0),
+        hourly: Math.round(Number(data.hourly) || 0),
+        snapshot: String(data.snapshot || '').slice(0, 20000),
+        values: values,
+        ownerUid: S.uid,
+        savedAt: now,
+        updatedAt: now
+      });
+      const p = String(data.ym).split('-');
+      say(true, (p[0] || '') + '년 ' + Number(p[1] || 0) + '월 명세서를 내 계정에 저장했습니다.');
+    } catch (error) {
+      const code = (error && error.code) || '';
+      say(false, code === 'permission-denied'
+        ? '저장 권한이 없습니다 — 다시 로그인해 주세요.'
+        : (code === 'unavailable' || code === 'deadline-exceeded')
+          ? '인터넷이 연결되지 않아 저장하지 못했습니다.'
+          : '저장하지 못했습니다 — 잠시 뒤 다시 시도해 주세요.');
+    }
+  }
+
+  /** 내가 저장한 명세서 — 서버에서 최신 월이 앞으로. */
+  async function listPayrollSlips(win) {
+    if (!win.PayrollSlipShelf) return;
+    if (!S.uid) { win.PayrollSlipShelf.list({ ok: false, items: [] }); return; }
+    try {
+      const snap = await db.collection('members/' + S.uid + '/payroll_slips')
+        .orderBy('ym', 'desc').get({ source: 'server' });
+      const items = snap.docs.map((doc) => {
+        const at = toDate(doc.get('savedAt')) || toDate(doc.get('updatedAt'));
+        return { ym: doc.id, net: Number(doc.get('net') || 0), savedAt: at ? at.getTime() : 0 };
+      });
+      win.PayrollSlipShelf.list({ ok: true, items: items });
+    } catch (error) {
+      win.PayrollSlipShelf.list({ ok: false, items: [] });
+    }
+  }
+
+  /** 그 달 명세서의 입력값을 계산기에 되살린다. */
+  async function openPayrollSlip(win, ym) {
+    if (!win.PayrollSlipShelf) return;
+    if (!S.uid) { win.PayrollSlipShelf.status('로그인하면 지난 명세서를 볼 수 있습니다.', 'warn'); return; }
+    try {
+      const snap = await db.doc('members/' + S.uid + '/payroll_slips/' + ym).get({ source: 'server' });
+      if (!snap.exists) {
+        win.PayrollSlipShelf.status('그 달 명세서를 찾지 못했습니다 — 목록을 다시 열어 주세요.', 'warn');
+        return;
+      }
+      win.PayrollSlipShelf.apply(String(snap.get('snapshot') || ''), ym);
+    } catch (error) {
+      win.PayrollSlipShelf.status('명세서를 불러오지 못했습니다 — 잠시 뒤 다시 시도해 주세요.', 'warn');
+    }
   }
 
   function psFail(win, ym, name, reason) {
