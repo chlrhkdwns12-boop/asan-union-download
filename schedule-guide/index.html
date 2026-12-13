@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5, user-scalable=yes, viewport-fit=cover">
+<title>내 근무표 보는 방법 · 사진으로 저장</title>
+<meta name="description" content="조합앱에서 내 근무표를 보는 방법 — 첫 화면 [내 근무표] → 달 고르기 → [저장]. 한 장으로 보는 사용 설명서를 손가락으로 확대해 보세요.">
+<meta name="theme-color" content="#EEF3FF">
+<meta name="format-detection" content="telephone=no">
+<link rel="canonical" href="https://chlrhkdwns12-boop.github.io/asan-union-download/schedule-guide/">
+
+<!-- 카카오톡·메신저 링크 미리보기 -->
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:site_name" content="아산 교통약자 이동지원센터 노동조합">
+<meta property="og:title" content="내 근무표 보는 방법 · 사진으로 저장">
+<meta property="og:description" content="첫 화면 [내 근무표] → 달 고르기 → [저장] — 한 장으로 보는 내 근무표 사용법">
+<meta property="og:url" content="https://chlrhkdwns12-boop.github.io/asan-union-download/schedule-guide/">
+<meta property="og:image" content="https://chlrhkdwns12-boop.github.io/asan-union-download/schedule-guide/og-cover.jpg">
+<meta property="og:image:secure_url" content="https://chlrhkdwns12-boop.github.io/asan-union-download/schedule-guide/og-cover.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="내 근무표 보는 방법 — 아산시 교통약자이동지원센터 노동조합">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="내 근무표 보는 방법 · 사진으로 저장">
+<meta name="twitter:description" content="첫 화면 [내 근무표] → 달 고르기 → [저장] — 한 장으로 보는 내 근무표 사용법">
+<meta name="twitter:image" content="https://chlrhkdwns12-boop.github.io/asan-union-download/schedule-guide/og-cover.jpg">
+
+<link rel="icon" href="../icon.png">
+<link rel="apple-touch-icon" href="../icon.png">
+<link rel="preload" as="image" href="img/p1.avif" type="image/avif" fetchpriority="high">
+<style>
+  :root{
+    --ink:#0F172A; --ink-soft:#33405A; --sub:#66748B; --muted:#93A0B4;
+    --blue:#1B64F2; --blue-deep:#0F53DC; --blue-ink:#14326B;
+    --line:rgba(15,23,42,.07);
+    --ease:cubic-bezier(.22,.61,.36,1);
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0; overflow:hidden; overscroll-behavior:none;
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Pretendard","Noto Sans KR","Malgun Gothic",system-ui,"Segoe UI",Roboto,sans-serif;
+    -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+    background:#F3F7FF;
+    background:
+      radial-gradient(900px 560px at 8% -12%, #DCE8FF 0%, rgba(220,232,255,0) 62%),
+      radial-gradient(760px 520px at 98% -6%, #E9E0FF 0%, rgba(233,224,255,0) 58%),
+      linear-gradient(180deg,#EDF3FF 0%,#F5F8FF 44%,#FFFFFF 100%);
+    background-attachment:fixed;
+  }
+
+  /* ── 틀 ───────────────────────────────────────── */
+  .wrap{position:fixed; top:0; left:0; right:0; bottom:0; display:flex; flex-direction:column; z-index:1}
+  @supports (height:100dvh){ .wrap{bottom:auto; height:100dvh} }
+
+  /* 상단 미니 바 */
+  .bar{
+    flex:none; display:flex; align-items:center; justify-content:space-between; gap:12px;
+    height:calc(52px + env(safe-area-inset-top));
+    padding:env(safe-area-inset-top) 16px 0;
+    background:rgba(255,255,255,.72);
+    -webkit-backdrop-filter:saturate(160%) blur(14px);
+    backdrop-filter:saturate(160%) blur(14px);
+    border-bottom:1px solid var(--line);
+  }
+  .bar h1{
+    margin:0; font-size:15px; font-weight:800; letter-spacing:-.02em; color:var(--ink);
+    display:flex; align-items:center; gap:8px; min-width:0;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .bar h1::before{
+    content:""; flex:none; width:6px; height:16px; border-radius:3px;
+    background:linear-gradient(180deg,#5C9BFF,#1B64F2);
+  }
+  .badge{
+    flex:none; padding:5px 10px; border-radius:999px;
+    background:rgba(27,100,242,.09); color:var(--blue-deep);
+    font-size:11.5px; font-weight:800; letter-spacing:-.01em;
+    white-space:nowrap;
+  }
+
+  /* 한 장짜리 그림 판 */
+  .stage{
+    flex:1 1 auto; min-height:0; position:relative;
+    display:flex; align-items:center; justify-content:center;
+    padding:8px 10px 6px; overflow:hidden;
+    touch-action:pan-x pan-y;   /* 손가락 핀치 확대는 페이지가 직접 받는다 */
+  }
+  .stage picture{display:contents}
+  .stage img{
+    display:block; width:auto; height:auto; max-width:100%; max-height:100%; object-fit:contain;
+    border-radius:14px; background:#fff;
+    box-shadow:0 10px 30px -14px rgba(16,38,90,.32), 0 1px 3px rgba(16,38,90,.07);
+    -webkit-user-select:none; user-select:none; -webkit-touch-callout:none;
+    touch-action:pan-x pan-y;
+    transform-origin:50% 50%;
+  }
+  /* 확대 중 — 판 밖으로는 넘치지 않게 자른다 */
+  .stage.zooming{ overflow:hidden }
+  .stage.zooming img{cursor:grab}
+
+  /* 확대 상태 알림 */
+  .zn{
+    position:fixed; left:50%; bottom:calc(74px + env(safe-area-inset-bottom));
+    transform:translate(-50%,8px);
+    display:inline-flex; align-items:center; gap:8px;
+    max-width:calc(100% - 24px);
+    padding:7px 7px 7px 13px; border-radius:999px;
+    background:rgba(15,23,42,.88); color:#fff;
+    font-size:12px; font-weight:700; letter-spacing:-.01em; line-height:1.2;
+    box-shadow:0 10px 24px -12px rgba(15,23,42,.7);
+    z-index:11; opacity:0; visibility:hidden; pointer-events:none;
+    transition:opacity .22s var(--ease), transform .22s var(--ease), visibility .22s;
+  }
+  .zn.on{opacity:1; visibility:visible; transform:translate(-50%,0)}
+  .zn b{font-variant-numeric:tabular-nums; color:#9EC5FF; font-weight:800}
+  .zn button{
+    flex:none; border:0; border-radius:999px; padding:7px 12px; min-height:30px;
+    font:inherit; font-size:12px; font-weight:800;
+    background:#fff; color:#14326B; cursor:pointer; pointer-events:auto;
+  }
+  .zn button[hidden]{display:none}
+
+  /* 하단 컨트롤 */
+  .foot{
+    flex:none; position:relative;
+    height:calc(62px + env(safe-area-inset-bottom));
+    padding:0 12px env(safe-area-inset-bottom);
+    display:flex; align-items:center; justify-content:center; gap:8px;
+    background:rgba(255,255,255,.78);
+    -webkit-backdrop-filter:saturate(160%) blur(14px);
+    backdrop-filter:saturate(160%) blur(14px);
+    border-top:1px solid var(--line);
+  }
+  .zoom{
+    height:40px; padding:0 16px 0 12px; border-radius:12px;
+    border:1px solid rgba(27,100,242,.18); background:rgba(255,255,255,.9);
+    color:var(--blue-deep); font:inherit; font-size:13px; font-weight:800;
+    display:inline-flex; align-items:center; gap:6px; cursor:pointer;
+    box-shadow:0 4px 12px -8px rgba(16,38,90,.5);
+  }
+  .zoom:active{background:#EAF0FE}
+  .zoom svg{width:16px; height:16px; display:block}
+  .say{
+    font-size:12px; font-weight:600; color:var(--sub); letter-spacing:-.01em;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  @media (max-width:359px){ .say{display:none} }
+
+  /* 안내 말풍선 */
+  .tip{
+    position:fixed; left:50%; bottom:calc(74px + env(safe-area-inset-bottom));
+    transform:translateX(-50%);
+    max-width:calc(100% - 40px);
+    padding:9px 14px; border-radius:999px;
+    background:rgba(15,23,42,.82); color:#fff;
+    font-size:12.5px; font-weight:600; letter-spacing:-.01em; line-height:1;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    box-shadow:0 10px 24px -12px rgba(15,23,42,.7);
+    z-index:9; pointer-events:none;
+    transition:opacity .5s var(--ease), transform .5s var(--ease);
+  }
+  .tip.off{opacity:0; transform:translate(-50%,10px)}
+  @media (hover:hover) and (pointer:fine){ .tip{display:none} }
+
+  /* ── 확대 보기 ─────────────────────────────────── */
+  .viewer{
+    position:fixed; top:0; left:0; right:0; bottom:0; z-index:20; display:none;
+    background:#0B1220; color:#E9EFFA;
+    flex-direction:column;
+  }
+  @supports (height:100dvh){ .viewer{bottom:auto; height:100dvh} }
+  .viewer.on{display:flex}
+  .vbar{
+    flex:none; display:flex; align-items:center; justify-content:space-between; gap:8px;
+    padding:calc(env(safe-area-inset-top) + 8px) 10px 8px;
+    border-bottom:1px solid rgba(255,255,255,.1);
+    background:#0B1220;
+  }
+  .vcap{font-size:13px; font-weight:700; color:#B9C7DE; font-variant-numeric:tabular-nums; padding-left:4px}
+  .vbtns{display:flex; align-items:center; gap:5px}
+  .vbtn{
+    height:34px; min-width:34px; padding:0 9px; border-radius:9px;
+    border:1px solid rgba(255,255,255,.16); background:rgba(255,255,255,.07);
+    color:#fff; font:inherit; font-size:13px; font-weight:700; cursor:pointer;
+    display:inline-flex; align-items:center; justify-content:center; gap:4px;
+  }
+  .vbtn:active{background:rgba(255,255,255,.18)}
+  .vbtn.sq{font-size:16px; padding:0 8px}
+  .vbtn.close{background:rgba(255,255,255,.14)}
+  .vscroll{flex:1; overflow:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; background:#0B1220}
+  .vscroll img{display:block; width:calc(var(--z,240) * 1%); height:auto; background:#fff; margin:0 auto}
+  .vfoot{
+    flex:none; display:flex; align-items:center; justify-content:center; gap:6px;
+    padding:8px 10px calc(8px + env(safe-area-inset-bottom));
+    border-top:1px solid rgba(255,255,255,.1); background:#0B1220;
+  }
+  .vhint{
+    position:absolute; left:50%; bottom:calc(66px + env(safe-area-inset-bottom)); transform:translateX(-50%);
+    padding:7px 13px; border-radius:999px; background:rgba(11,18,32,.78);
+    border:1px solid rgba(255,255,255,.16);
+    font-size:11.5px; color:#E9EFFA; white-space:nowrap; pointer-events:none;
+    transition:opacity .6s var(--ease);
+  }
+  .vhint.off{opacity:0}
+
+  @media (prefers-reduced-motion:reduce){
+    *{transition-duration:.01ms !important; animation-duration:.01ms !important}
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <header class="bar">
+    <h1>내 근무표 보는 방법</h1>
+    <span class="badge">한 장 사용법</span>
+  </header>
+
+  <main class="stage" id="stage" aria-label="내 근무표 보는 방법 — 한 장 사용 설명서">
+    <picture>
+      <source srcset="img/p1.avif" type="image/avif">
+      <img id="img" src="img/p1.webp" width="5000" height="7072"
+           alt="내 근무표 보는 방법 — 첫 화면에서 [내 근무표]를 누르고 달을 고르면 내 근무표가 바로 나옵니다. [저장]을 누르면 사진으로 저장됩니다. 가상 인물(홍길동 00번) 예시."
+           fetchpriority="high" decoding="async">
+    </picture>
+  </main>
+
+  <footer class="foot">
+    <span class="say">두 손가락으로 벌려 크게 보세요</span>
+    <button class="zoom" id="zoom" type="button" aria-label="크게 보기">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/><path d="M10.5 7.8v5.4M7.8 10.5h5.4"/></svg>
+      <span>확대</span>
+    </button>
+  </footer>
+
+  <div class="tip" id="tip">두 손가락으로 확대 · 두 번 누르면 크게 보기</div>
+  <div class="zn" id="zn" role="status">
+    <span><b id="znz">확대 2.0×</b></span>
+    <button type="button" id="znreset">1배로</button>
+  </div>
+</div>
+
+<!-- 확대 보기 -->
+<div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-label="크게 보기" aria-hidden="true">
+  <div class="vbar">
+    <span class="vcap">내 근무표 보는 방법</span>
+    <div class="vbtns">
+      <button class="vbtn close" id="vclose" type="button">닫기</button>
+    </div>
+  </div>
+  <div class="vscroll" id="vscroll">
+    <img id="vimg" width="5000" height="7072" alt="내 근무표 보는 방법 크게 보기">
+  </div>
+  <div class="vfoot">
+    <button class="vbtn sq" id="vminus" type="button" aria-label="축소">−</button>
+    <button class="vbtn" id="vfit" type="button" aria-label="화면에 맞추기">맞춤</button>
+    <button class="vbtn sq" id="vplus" type="button" aria-label="확대">+</button>
+  </div>
+  <div class="vhint" id="vhint">끌어서 옮기기 · 두 손가락으로 더 크게</div>
+</div>
+
+<noscript>
+<style>
+  body{overflow:auto}
+  .wrap{position:static; height:auto}
+  .stage{padding:10px; display:block}
+  .stage img{max-height:none; margin:0 auto}
+  .foot,.tip{display:none}
+  .bar{position:sticky; top:0; z-index:2}
+</style>
+</noscript>
+
+<script>
+(function(){
+  'use strict';
+  var stage  = document.getElementById('stage');
+  var im     = document.getElementById('img');
+  var tip    = document.getElementById('tip');
+  var zn     = document.getElementById('zn');
+  var znz    = document.getElementById('znz');
+  var znreset= document.getElementById('znreset');
+  var viewer = document.getElementById('viewer');
+  var vimg   = document.getElementById('vimg');
+  var vscroll= document.getElementById('vscroll');
+  var vminus = document.getElementById('vminus');
+  var vplus  = document.getElementById('vplus');
+  var vfit   = document.getElementById('vfit');
+  var vclose = document.getElementById('vclose');
+
+  /* ── 한 장 확대(두 손가락) ─────────────────────────
+     · 1배율(화면에 꼭 맞는 크기)보다 커지면 그 자리에서 위아래·좌우로 옮긴다.
+     · 배율 상한 없음 — 손가락이 벌어지는 만큼 커진다.
+     · 크기는 transform 이 아니라 그림의 실제 크기(width/height)로 바꾼다 —
+       transform 으로 키우면 1배율에서 그려 둔 낮은 해상도 비트맵을 늘려 글씨가 흐려진다. */
+  var DZMAX = 16, DZLOCK = 1.02;
+  var dz = 1, dx = 0, dy = 0;
+  var baseW = 0, baseH = 0;
+  var gest = null;
+  var pinchEndAt = 0;
+  var paintQueued = false;
+
+  function zoomRatio(){
+    return (window.visualViewport && window.visualViewport.scale) || 1;
+  }
+
+  function measureBase(){
+    im.style.width = ''; im.style.height = '';
+    im.style.maxWidth = ''; im.style.maxHeight = '';
+    im.style.transform = '';
+    baseW = im.offsetWidth;
+    baseH = im.offsetHeight;
+  }
+
+  function bounds(){
+    if (!baseW) return { mw:0, mh:0 };
+    var r = stage.getBoundingClientRect();
+    return {
+      mw: Math.max(0, (baseW * dz - r.width) / 2),
+      mh: Math.max(0, (baseH * dz - r.height) / 2)
+    };
+  }
+
+  function clampPan(){
+    var b = bounds();
+    dx = Math.max(-b.mw, Math.min(b.mw, dx));
+    dy = Math.max(-b.mh, Math.min(b.mh, dy));
+  }
+
+  function paint(){
+    if (dz <= 1.0001){
+      dz = 1; dx = 0; dy = 0; baseW = 0; baseH = 0;
+      im.style.width = ''; im.style.height = '';
+      im.style.maxWidth = ''; im.style.maxHeight = '';
+      im.style.transform = '';
+    } else {
+      if (!baseW) measureBase();
+      im.style.maxWidth = 'none'; im.style.maxHeight = 'none';
+      im.style.width  = (baseW * dz).toFixed(1) + 'px';
+      im.style.height = (baseH * dz).toFixed(1) + 'px';
+      im.style.transform = 'translate3d(' + dx.toFixed(2) + 'px,' + dy.toFixed(2) + 'px,0)';
+    }
+    stage.classList.toggle('zooming', dz > 1.0001 || zoomRatio() > DZLOCK);
+    paintZn();
+  }
+
+  function schedulePaint(){
+    if (paintQueued) return;
+    paintQueued = true;
+    requestAnimationFrame(function(){ paintQueued = false; paint(); });
+  }
+
+  function reset(){
+    if (dz === 1) return;
+    dz = 1; dx = 0; dy = 0; baseW = 0; baseH = 0;
+    im.style.width = ''; im.style.height = '';
+    im.style.maxWidth = ''; im.style.maxHeight = '';
+    im.style.transform = '';
+    stage.classList.toggle('zooming', zoomRatio() > DZLOCK);
+    paintZn();
+  }
+
+  function paintZn(){
+    var nat = dz <= 1.0001 && zoomRatio() > DZLOCK;
+    var on  = (dz > 1.0001 || nat) && !viewer.classList.contains('on');
+    if (!on){ zn.classList.remove('on'); return; }
+    if (nat){
+      znz.textContent = '확대 중';
+      znreset.hidden = true;
+    } else {
+      znz.textContent = '확대 ' + dz.toFixed(1) + '×';
+      znreset.hidden = false;
+    }
+    zn.classList.add('on');
+  }
+
+  function twoF(e){
+    var a = e.touches[0], b = e.touches[1];
+    return {
+      x:(a.clientX + b.clientX) / 2,
+      y:(a.clientY + b.clientY) / 2,
+      d:Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1
+    };
+  }
+
+  function stageCenter(){
+    var r = stage.getBoundingClientRect();
+    return { x:r.left + r.width / 2, y:r.top + r.height / 2 };
+  }
+
+  stage.addEventListener('touchstart', function(e){
+    hideTip();
+    if (e.touches.length >= 2){
+      var t = twoF(e);
+      if (!baseW) measureBase();
+      gest = { mode:'pinch', d0:t.d, s0:dz, x0:dx, y0:dy };
+    } else if (e.touches.length === 1){
+      gest = (dz > 1.0001)
+        ? { mode:'pan', px:e.touches[0].clientX, py:e.touches[0].clientY, x0:dx, y0:dy }
+        : null;
+    }
+  }, { passive:true });
+
+  stage.addEventListener('touchmove', function(e){
+    if (!gest) return;
+    if (gest.mode === 'pinch'){
+      if (e.touches.length < 2) return;
+      e.preventDefault();
+      var t  = twoF(e);
+      var s  = Math.max(1, Math.min(DZMAX, gest.s0 * (t.d / gest.d0)));
+      var c  = stageCenter();
+      var qx = t.x - c.x, qy = t.y - c.y;
+      var k  = s / gest.s0;
+      dz = s;
+      dx = qx - (qx - gest.x0) * k;
+      dy = qy - (qy - gest.y0) * k;
+      clampPan();
+      schedulePaint();
+    } else if (gest.mode === 'pan' && e.touches.length === 1){
+      e.preventDefault();
+      dx = gest.x0 + (e.touches[0].clientX - gest.px);
+      dy = gest.y0 + (e.touches[0].clientY - gest.py);
+      clampPan();
+      schedulePaint();
+    }
+  }, { passive:false });
+
+  stage.addEventListener('touchend', function(e){
+    if (!gest) return;
+    if (gest.mode === 'pinch'){
+      if (e.touches.length >= 2) return;
+      pinchEndAt = Date.now();
+      if (dz <= DZLOCK) reset();
+      else paint();
+      if (e.touches.length === 1 && dz > 1.0001){
+        gest = { mode:'pan', px:e.touches[0].clientX, py:e.touches[0].clientY, x0:dx, y0:dy };
+        return;
+      }
+      gest = null;
+      return;
+    }
+    if (e.touches.length === 0){
+      if (gest.mode === 'pan' && dz <= DZLOCK) reset();
+      gest = null;
+    }
+  }, { passive:true });
+
+  stage.addEventListener('touchcancel', function(){
+    gest = null; pinchEndAt = Date.now();
+    if (dz <= DZLOCK) reset();
+  }, { passive:true });
+
+  znreset.addEventListener('click', function(){ reset(); });
+
+  /* 두 번 눌러 — 1배율이면 크게 보기, 확대 중이면 1배율로 */
+  var lastTap = 0, lastX = 0, lastY = 0;
+  stage.addEventListener('pointerup', function(e){
+    if (e.pointerType === 'mouse') return;
+    if (Date.now() - pinchEndAt < 450) return;
+    if (gest && gest.mode === 'pan') return;
+    var t = Date.now();
+    if (t - lastTap < 330 && Math.abs(e.clientX - lastX) < 34 && Math.abs(e.clientY - lastY) < 34){
+      lastTap = 0;
+      if (dz > 1.0001) reset();
+      else openViewer();
+    } else {
+      lastTap = t; lastX = e.clientX; lastY = e.clientY;
+    }
+  }, { passive:true });
+
+  stage.addEventListener('dblclick', function(){
+    if (dz > 1.0001) reset();
+    else openViewer();
+  });
+
+  if (window.visualViewport){
+    window.visualViewport.addEventListener('resize', function(){
+      paintZn();
+    });
+  }
+
+  /* ── 확대 보기 ────────────────────────────── */
+  var zoom = 240;
+  var ZMIN = 100, ZMAX = 1600;
+
+  function openViewer(){
+    reset();
+    if (!vimg.getAttribute('src')){
+      var src = im.currentSrc || im.src;
+      vimg.setAttribute('src', src);
+    }
+    viewer.classList.add('on');
+    viewer.setAttribute('aria-hidden', 'false');
+    paintZn();
+    var h = document.getElementById('vhint');
+    if (h){ h.classList.remove('off'); setTimeout(function(){ h.classList.add('off'); }, 3200); }
+  }
+
+  function closeViewer(){
+    viewer.classList.remove('on');
+    viewer.setAttribute('aria-hidden', 'true');
+    paintZn();
+  }
+
+  function applyZoom(){ vscroll.style.setProperty('--z', zoom); }
+
+  function setZoom(z){
+    z = Math.max(ZMIN, Math.min(ZMAX, Math.round(z)));
+    if (z === zoom) return;
+    var sx = (vscroll.scrollLeft + vscroll.clientWidth / 2) / Math.max(1, vscroll.scrollWidth);
+    var sy = (vscroll.scrollTop + vscroll.clientHeight / 2) / Math.max(1, vscroll.scrollHeight);
+    zoom = z;
+    applyZoom();
+    requestAnimationFrame(function(){
+      vscroll.scrollLeft = Math.max(0, sx * vscroll.scrollWidth - vscroll.clientWidth / 2);
+      vscroll.scrollTop  = Math.max(0, sy * vscroll.scrollHeight - vscroll.clientHeight / 2);
+    });
+  }
+
+  document.getElementById('zoom').addEventListener('click', openViewer);
+  vclose.addEventListener('click', closeViewer);
+  vplus.addEventListener('click', function(){ setZoom(zoom * 1.4); });
+  vminus.addEventListener('click', function(){ setZoom(zoom / 1.4); });
+  vfit.addEventListener('click', function(){ setZoom(100); });
+
+  document.addEventListener('keydown', function(e){
+    if (viewer.classList.contains('on')){
+      if (e.key === 'Escape') closeViewer();
+      else if (e.key === '+' || e.key === '=') setZoom(zoom * 1.4);
+      else if (e.key === '-') setZoom(zoom / 1.4);
+      return;
+    }
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openViewer(); }
+  });
+
+  /* 바깥(검은 곳)을 누르면 닫기 — 끌어서 옮긴 경우는 빼고 */
+  var downX = 0, downY = 0, moved = false;
+  viewer.addEventListener('pointerdown', function(e){
+    downX = e.clientX; downY = e.clientY; moved = false;
+  }, { passive:true });
+  viewer.addEventListener('pointermove', function(e){
+    if (Math.abs(e.clientX - downX) > 8 || Math.abs(e.clientY - downY) > 8) moved = true;
+  }, { passive:true });
+  viewer.addEventListener('click', function(e){
+    if (moved) return;
+    if (e.target === viewer || e.target === vscroll) closeViewer();
+  });
+
+  /* 마우스 끌기로 옮기기 (PC) */
+  var drag = null;
+  vscroll.addEventListener('pointerdown', function(e){
+    if (e.pointerType !== 'mouse') return;
+    drag = { x:e.clientX, y:e.clientY, l:vscroll.scrollLeft, t:vscroll.scrollTop };
+    vscroll.style.cursor = 'grabbing';
+  });
+  vscroll.addEventListener('pointermove', function(e){
+    if (!drag) return;
+    vscroll.scrollLeft = drag.l - (e.clientX - drag.x);
+    vscroll.scrollTop  = drag.t - (e.clientY - drag.y);
+  });
+  function endDrag(){ drag = null; vscroll.style.cursor = ''; }
+  vscroll.addEventListener('pointerup', endDrag);
+  vscroll.addEventListener('pointercancel', endDrag);
+  vscroll.addEventListener('pointerleave', endDrag);
+
+  /* ── 첫 안내 ─────────────────────────────── */
+  var tipGone = false;
+  function hideTip(){
+    if (tipGone) return;
+    tipGone = true;
+    tip.classList.add('off');
+  }
+  setTimeout(hideTip, 5200);
+
+  var rt = 0;
+  window.addEventListener('resize', function(){
+    reset();
+    clearTimeout(rt);
+  });
+  window.addEventListener('orientationchange', function(){ reset(); });
+
+  paint();
+})();
+</script>
+
+</body>
+</html>
