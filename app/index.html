@@ -85,19 +85,26 @@
 </div>
 
 <div class="zoom" id="zoom" hidden>
-  <div class="zoom-stage" id="zoomStage"><img class="zoom-img" id="zoomImg" alt=""></div>
+  <!-- v1.5.2 — 위줄: 이름 + [저장]·[공유] 알약 + 닫기(광준님 2026-12-13: "저위에 화살표잇는곳에 저장버튼으로바꾸자") -->
+  <div class="zoom-head">
+    <span class="zoom-title" id="zoomTitle">내 근무표</span>
+    <button class="zoom-pill" id="zoomSave" type="button" hidden><span class="zi">↓</span>저장</button>
+    <button class="zoom-pill" id="zoomShare" type="button" hidden><span class="zi">↗</span>공유</button>
+    <button class="zoom-x" id="zoomClose" aria-label="닫기">✕</button>
+  </div>
   <div class="zoom-tabs" id="zoomTabs" role="tablist" aria-label="표 종류" hidden>
     <button type="button" data-kind="schedule" role="tab">근무표</button>
     <button type="button" data-kind="dispatch" role="tab">배차표</button>
     <!-- v1.4.4 — 안드로이드 v3.50 크게 보기 세 번째 탭과 같은 규격(서버 app_config/schedule_count) -->
     <button type="button" data-kind="count" role="tab">누적 횟수표</button>
   </div>
+  <div class="zoom-stage" id="zoomStage"><img class="zoom-img" id="zoomImg" alt=""></div>
+  <!-- v1.5.2 — 저장 완료 안내는 이 창 안에서 또렷하게 -->
+  <div class="zoom-note" id="zoomNote" hidden><span class="ck">✓</span><span id="zoomNoteText"></span></div>
   <div class="zoom-bar">
     <button id="zoomPrev" aria-label="이전">◀</button>
     <span id="zoomLabel"></span>
     <button id="zoomNext" aria-label="다음">▶</button>
-    <button id="zoomSave" aria-label="사진으로 저장" hidden>↓</button>
-    <button id="zoomClose" aria-label="닫기">✕</button>
   </div>
 </div>
 

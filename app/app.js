@@ -788,9 +788,11 @@
     zoom.items = [{ src: '', label: '불러오는 중…' }];
     zoom.index = 0;
     $('#zoom').hidden = false;
+    $('#zoomNote').hidden = true;
     document.body.style.overflow = 'hidden';
     const tabs = $('#zoomTabs');
     if (tabs) tabs.hidden = true;
+    paintZoomTitle();
     paintScheduleSave(false);
     psShow();
   }
@@ -844,6 +846,7 @@
     }
     zoom.schedule = { url: hit.url, blob: hit.blob, ym: month.ym, name: psWho() };
     fitZoomImage(hit.url);
+    paintZoomTitle();
     paintScheduleSave(true);
     if (token === ps.token) $('#zoomLabel').textContent = label;
   }
@@ -858,16 +861,44 @@
   }
 
   function paintScheduleSave(on) {
-    const button = $('#zoomSave');
-    if (button) button.hidden = !on;
+    // v1.5.2 — 위줄의 [저장]·[공유] 알약 두 개(개인 근무표·누적 횟수표가 떠 있을 때만)
+    ['#zoomSave', '#zoomShare'].forEach((selector) => {
+      const button = $(selector);
+      if (button) button.hidden = !on;
+    });
+  }
+
+  /**
+   * v1.5.2 — 저장·공유 결과는 **이 창 안**에 띄운다(2.8초 뒤 스스로 걷힌다).
+   * 예전처럼 화면 아래 토스트에만 맡기지 않아 크게 보기 중에도 바로 보인다.
+   */
+  function showZoomNote(text, ms) {
+    const note = $('#zoomNote');
+    const label = $('#zoomNoteText');
+    if (!note || !label) return;
+    label.textContent = text;
+    note.hidden = false;
+    clearTimeout(note._timer);
+    note._timer = setTimeout(() => { note.hidden = true; }, ms || 2800);
+  }
+
+  /** 크게 보기 위줄의 이름 — 개인 근무표면 「내 근무표 · 이름」, 누적 횟수표면 그 이름. */
+  function paintZoomTitle() {
+    const title = $('#zoomTitle');
+    if (!title) return;
+    if (zoom.ps) title.textContent = '내 근무표 · ' + psWho();
+    else if (zoom.board && zoom.board.kind === 'count') title.textContent = '누적 횟수표';
+    else title.textContent = '크게 보기';
   }
 
   /** 사진 저장 — 아이폰·안드로이드는 공유 시트(「사진에 저장」), PC 는 파일 내려받기. */
-  async function shareOrDownload(files, title) {
+  async function shareOrDownload(files, title, text) {
     if (!files.length) return 'failed';
     if (navigator.canShare && navigator.canShare({ files: files })) {
       try {
-        await navigator.share({ files: files, title: title || '근무표' });
+        const payload = { files: files, title: title || '근무표' };
+        if (text) payload.text = text;
+        await navigator.share(payload);
         return 'shared';
       } catch (error) {
         if (error && error.name === 'AbortError') return 'canceled';
@@ -923,11 +954,34 @@
   async function saveScheduleImage(button) {
     if (zoom.board && zoom.board.kind === 'count') { saveCountImage(button); return; }
     const blob = psBlob();
-    if (!blob) { toast('사진을 불러오지 못했어요.'); return; }
+    if (!blob) { showZoomNote('사진을 불러오지 못했어요.'); return; }
     if (button) button.disabled = true;
     const result = await shareOrDownload([new File([blob], psFileName(), { type: 'image/png' })], '내 근무표');
     if (button) button.disabled = false;
-    toast(saveResultMessage(result, 1));
+    // v1.5.2 — 「사진첩에 저장되었습니다」를 이 창 안에 또렷하게.
+    showZoomNote(
+      result === 'failed' ? '사진을 저장하지 못했어요.'
+        : result === 'canceled' ? '저장을 취소했어요.'
+        : '사진첩에 저장되었습니다',
+    );
+  }
+
+  /** v1.5.2 — [공유]는 같은 사진을 카톡·문자 등으로 보낸다(설명 글도 함께). */
+  async function shareScheduleImage(button) {
+    const blob = psBlob();
+    if (!blob) { showZoomNote('사진을 불러오지 못했어요.'); return; }
+    if (button) button.disabled = true;
+    const result = await shareOrDownload(
+      [new File([blob], psFileName(), { type: 'image/png' })],
+      '내 근무표',
+      '아산교통약자노조 앱에서 저장한 내 근무표입니다.',
+    );
+    if (button) button.disabled = false;
+    showZoomNote(
+      result === 'failed' ? '공유하지 못했어요.'
+        : result === 'canceled' ? '공유를 취소했어요.'
+        : '공유되었습니다',
+    );
   }
 
   /* ------------------------------------------------------------------ 로그인 */
@@ -3306,6 +3360,11 @@
     if (zoomSave) {
       zoomSave.addEventListener('click', () => saveScheduleImage(zoomSave));
     }
+    // v1.5.2 — [공유] 알약(같은 사진을 카톡·문자로)
+    const zoomShare = $('#zoomShare');
+    if (zoomShare) {
+      zoomShare.addEventListener('click', () => shareScheduleImage(zoomShare));
+    }
     $('#zoomPrev').addEventListener('click', () => stepZoom(-1));
     $('#zoomNext').addEventListener('click', () => stepZoom(1));
     const tabs = $('#zoomTabs');
@@ -3453,6 +3512,7 @@
     // v1.4.4 — 횟수표는 「↓ 저장」이 살아 있고, 기준 줄(범위·합계)을 라벨 옆에 남긴다.
     if (board.kind === 'count') {
       if (item && item.summary) $('#zoomLabel').textContent = `${label} · ${item.summary}`;
+      paintZoomTitle();
       paintScheduleSave(true);
     } else {
       paintScheduleSave(false);
@@ -3490,8 +3550,10 @@
     zoom.items = [{ src: '', label: '불러오는 중…' }];
     zoom.index = 0;
     $('#zoom').hidden = false;
+    $('#zoomNote').hidden = true;
     document.body.style.overflow = 'hidden';
     paintBoardTabs();
+    paintZoomTitle();
     $('#zoomLabel').textContent = '불러오는 중…';
     await boardShow();
   }
