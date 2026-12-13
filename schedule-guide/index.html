@@ -487,15 +487,29 @@
   var zoom = 240;
   var ZMIN = 100, ZMAX = 1600;
 
+  var viewerOpened = false;
+
   function openViewer(){
     reset();
     if (!vimg.getAttribute('src')){
       var src = im.currentSrc || im.src;
       vimg.setAttribute('src', src);
     }
+    /* 폰은 글씨가 바로 읽히는 240%에서, 넓은 화면(PC)은 화면 폭에 맞춘 100%에서 연다. */
+    if (!viewerOpened){
+      viewerOpened = true;
+      zoom = window.innerWidth >= 900 ? 100 : 240;
+    }
+    applyZoom();
     viewer.classList.add('on');
     viewer.setAttribute('aria-hidden', 'false');
     paintZn();
+    requestAnimationFrame(function(){
+      vscroll.scrollLeft = 0;
+      vscroll.scrollTop = 0;
+      var sx = Math.max(0, (vscroll.scrollWidth - vscroll.clientWidth) / 2);
+      if (sx > 2) vscroll.scrollLeft = sx;
+    });
     var h = document.getElementById('vhint');
     if (h){ h.classList.remove('off'); setTimeout(function(){ h.classList.add('off'); }, 3200); }
   }
