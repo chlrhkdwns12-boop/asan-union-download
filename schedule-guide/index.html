@@ -495,10 +495,10 @@
       var src = im.currentSrc || im.src;
       vimg.setAttribute('src', src);
     }
-    /* 폰은 글씨가 바로 읽히는 240%에서, 넓은 화면(PC)은 화면 폭에 맞춘 100%에서 연다. */
+    /* 폰은 글씨가 바로 읽히는 300%에서, 넓은 화면(PC)은 화면 폭에 맞춘 100%에서 연다. */
     if (!viewerOpened){
       viewerOpened = true;
-      zoom = window.innerWidth >= 900 ? 100 : 240;
+      zoom = window.innerWidth >= 900 ? 100 : 300;
     }
     applyZoom();
     viewer.classList.add('on');
@@ -507,8 +507,6 @@
     requestAnimationFrame(function(){
       vscroll.scrollLeft = 0;
       vscroll.scrollTop = 0;
-      var sx = Math.max(0, (vscroll.scrollWidth - vscroll.clientWidth) / 2);
-      if (sx > 2) vscroll.scrollLeft = sx;
     });
     var h = document.getElementById('vhint');
     if (h){ h.classList.remove('off'); setTimeout(function(){ h.classList.add('off'); }, 3200); }
