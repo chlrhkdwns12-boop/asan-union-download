@@ -31,6 +31,9 @@
  *  · 「기타」는 1.5배 칸과 **따로** 센다 — 이중 합산하지 않는다(서버 `extraHours` 하나로 온다).
  *  · 「연장·특근 수당」은 `#weighted`·호봉·근속·처우개선비가 바뀔 때마다 원본 계산 결과(`#otOut`)를
  *    그대로 읽어 한 줄로 비춘다(다른 계산식을 만들지 않는다).
+ * vNext-1(2026-12-21) — 관리자 조회 대상: `PW.setName(name)`·`PW.reset()` 신설 · 문구 정리
+ *    (unknown→「…인 조합원을 찾지 못했습니다.」, nohours→「해당 월 근무표 시간 데이터 준비 중입니다.」) ·
+ *    성공 줄에 `· OOO님 기준`(관리자이고 내가 아닐 때만) · 단추 `:active` 무반동 눌림.
  */
 (function () {
   var PW = window.__pwScheduleAssist || (window.__pwScheduleAssist = {});
@@ -186,7 +189,7 @@
     if (!isYm(value)) return;
     chosen = value;
     if (busy) return;
-    setStatus(ymLabel(value) + ' 근무표를 불러오려면 단추를 누르세요.', 'idle');
+    setStatus(targetBanner() + ymLabel(value) + ' 근무표를 불러오려면 단추를 누르세요.', 'idle');
   }
 
   /**
@@ -244,8 +247,12 @@
       '#' + MONTH_ID + ':disabled{color:#8A94A3;background:#F1F4F9;}' +
       '#' + BTN_ID + '{flex:0 0 auto;min-height:34px;padding:0 13px;border:0;border-radius:999px;' +
       'background:#1B64F2;color:#FFFFFF;font-size:12.5px;font-weight:700;letter-spacing:-0.2px;' +
-      'box-shadow:0 3px 9px rgba(27,100,242,0.28);cursor:pointer;white-space:nowrap;}' +
-      '#' + BTN_ID + ':disabled{background:#9DB4D8;box-shadow:none;cursor:default;}' +
+      'box-shadow:0 3px 9px rgba(27,100,242,0.28);cursor:pointer;white-space:nowrap;' +
+      'transition:transform 180ms cubic-bezier(.22,1,.36,1),box-shadow 180ms cubic-bezier(.22,1,.36,1);}' +
+      '#' + BTN_ID + ':active{transform:translateY(1.5px) scale(.988);box-shadow:0 1px 4px rgba(27,100,242,.22);' +
+      'transition-duration:90ms;transition-timing-function:cubic-bezier(.2,0,0,1);}' +
+      '#' + BTN_ID + ':disabled{background:#9DB4D8;box-shadow:none;cursor:default;transform:none;}' +
+      '@media (prefers-reduced-motion:reduce){#' + BTN_ID + '{transition:none;}#' + BTN_ID + ':active{transform:none;}}' +
       '#' + STATUS_ID + '{flex:1 1 120px;min-width:0;font-size:11.5px;line-height:1.4;' +
       'color:#5B6675;font-weight:600;word-break:keep-all;}' +
       '#' + STATUS_ID + '.is-live{color:#1565C0;}' +
@@ -437,6 +444,29 @@
     return typed || MY_NAME;
   }
 
+  /* ── 관리자 조회 대상 (vNext-1) ─────────────────────────────────────── */
+  /** 관리자이고 지금 성명 칸이 본인 이름과 다르면 — 그 사람이 「현재 조회 대상」이다. */
+  function targetKey() {
+    if (!IS_ADMIN) return '';
+    var first = get('pwFirstName');
+    var typed = keyOf(first ? first.value : '');
+    if (!typed || typed === MY_NAME) return '';
+    return typed;
+  }
+
+  /** 상태 줄 머리 — 관리자·타 대상일 때만 `현재 조회 대상: OOO님 · ` (아니면 빈 글자). */
+  function targetBanner() {
+    var who = targetKey();
+    return who ? '현재 조회 대상: ' + who + '님 · ' : '';
+  }
+
+  /** 성공 줄 꼬리 — 관리자이고 내가 아닐 때만 ` · OOO님 기준`. */
+  function targetSuffix(name) {
+    var who = keyOf(name || '') || targetKey();
+    if (!IS_ADMIN || !who || who === MY_NAME) return '';
+    return ' · ' + who + '님 기준';
+  }
+
   function load() {
     if (busy) return;
     ensureStyle();
@@ -510,8 +540,8 @@
       finish();
       if (reason === 'missing') setStatus(ymLabel(ym) + ' 개인 근무표가 아직 서버에 없습니다.', 'warn');
       else if (reason === 'forbidden') setStatus(IS_ADMIN ? '그 조합원의 근무표를 볼 수 없습니다.' : '본인 근무표만 불러올 수 있습니다.', 'warn');
-      else if (reason === 'unknown') setStatus('「' + String(data.name || '') + '」 이름으로 가입한 계정이 없습니다.', 'warn');
-      else if (reason === 'nohours') setStatus(ymLabel(ym) + ' 근무표에 시간 값이 없습니다(사진만 올라온 달).', 'warn');
+      else if (reason === 'unknown') setStatus('「' + String(data.name || '') + '」인 조합원을 찾지 못했습니다.', 'warn');
+      else if (reason === 'nohours') setStatus('해당 월 근무표 시간 데이터 준비 중입니다. 사무국에서 시간 값을 정리하면 이 달도 바로 불러올 수 있어요.', 'warn');
       else if (reason === 'offline') setStatus('서버에 닿지 못했습니다. 잠시 뒤 다시 눌러 주세요.', 'warn');
       else if (reason === 'unavailable') setStatus('서버에 연결되면 내 근무표를 불러올 수 있습니다.', 'warn');
       else setStatus('개인 근무표를 불러오지 못했습니다. 잠시 뒤 다시 눌러 주세요.', 'warn');
@@ -555,8 +585,60 @@
     finish();
     var suffix = data.version ? '(v' + data.version + ')' : '';
     var fit = monthFit ? ' · 급여월 ' + Number(ym.slice(5, 7)) + '월' : '';
-    setStatus(ymLabel(ym) + ' 근무표' + suffix + ' 최신 반영' + fit, 'live');
+    setStatus(ymLabel(ym) + ' 근무표' + suffix + ' 최신 반영' + fit + targetSuffix(data.name), 'live');
     reconcileNote();
+  };
+
+  /**
+   * vNext-1 — 관리자 조회 대상 이름을 계산기 첫 페이지 성명 칸에 넣는다.
+   *   `#pwFirstName` 에 값을 넣고 input·change 를 쏘아 `payroll_profile_assist.js`(사번·근속·처우개선비·연차)가
+   *   그 자리에서 따라오게 한다. **시간 값은 채우지 않는다**(불러오기는 단추를 눌렀을 때만).
+   */
+  PW.setName = function (name) {
+    var key = keyOf(name);
+    if (!key) return;
+    ensureStyle();
+    ensureBar();
+    var first = get('pwFirstName');
+    if (!first) return;
+    if (first.value !== key) {
+      first.value = key;
+      fire(first);
+    }
+    setStatus(targetBanner() + ymLabel(selectedYm()) + ' 근무표를 불러오려면 단추를 누르세요.', 'idle');
+  };
+
+  /**
+   * vNext-1 — 조회 대상 전환 때 직전 대상에서 파생된 계산기 입력값을 전부 비운다.
+   *   세부 7칸 · 기타 배지 · 1.5배/0.5배/2배 배지 · 환산시간 · 상태 줄 · 연장·특근 수당 줄.
+   *   이름·사번·근속·처우개선비는 건드리지 않는다 — 바로 뒤 `PW.setName` 이 다시 채운다.
+   */
+  PW.reset = function () {
+    ensureStyle();
+    ensureBar();
+    if (timer) { window.clearTimeout(timer); timer = null; }
+    busy = false;
+    for (var i = 0; i < HOUR_IDS.length; i++) {
+      var el = get(HOUR_IDS[i]);
+      if (!el) continue;
+      if (String(el.value || '') !== '') {
+        el.value = '';
+        fire(el);
+      }
+    }
+    var weightedEl = get('weighted');
+    if (weightedEl && String(weightedEl.value || '') !== '') {
+      weightedEl.value = '';
+      fire(weightedEl);
+    }
+    extraNow = 0;
+    setExtraChip(0);
+    setChip('pwChip15', 0);
+    setChip('pwChip05', 0);
+    setChip('pwChip20', 0);
+    syncOt();
+    finish();
+    setStatus(targetBanner() + ymLabel(selectedYm()) + ' 근무표를 불러오려면 단추를 누르세요.', 'idle');
   };
 
   /**

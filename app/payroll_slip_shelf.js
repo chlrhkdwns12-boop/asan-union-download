@@ -14,6 +14,9 @@
  *  · 저장이 끝나면 목록을 **서버에서 다시 읽어** 바로 세운다(누르고 나서 기다리지 않는다).
  *  · 여러 번 눌러도 달 문서 하나만 남는다(마지막에 누른 값이 최신본).
  *  · 원본 계산기 HTML 은 한 글자도 고치지 않는다 — 화면에 그려진 뒤 이 스크립트가 더한다.
+ * vNext-1(2026-12-21) — 관리자 조회 대상: `SS.setTarget(name, readOnly)` 신설 · 타인 조회 중에는
+ *    저장 단추 잠금(「본인 계정에만 저장됩니다」)·목록·상태 문구에 대상 이름 · 미가입 안내 ·
+ *    단추 `:active` 무반동 눌림.
  */
 (function () {
   var SS = window.PayrollSlipShelf || (window.PayrollSlipShelf = {});
@@ -35,12 +38,16 @@
   var SAVE_LABEL = '현재 명세서 저장';
   var OPEN_LABEL = '📂 지난 명세서 불러오기';
   var SUB = '지금 계산한 내 명세서가 내 계정에 저장됩니다';
+  var READONLY_LOCK = '본인 계정에만 저장됩니다';
+  var PENDING_GUIDE = '미가입 조합원은 저장된 명세서 보관함이 없습니다.';
 
   var host = null;            // window.__pwSlipHost — 웹앱이 넣는다
   var signedIn = true;
   var busy = false;
   var openList = false;
   var items = [];
+  var targetName = '';        // vNext-1 — 관리자가 지금 보고 있는 조합원 이름(없으면 본인)
+  var readOnly = false;       // vNext-1 — 타인 조회 중이면 true(저장 잠금 · 읽기만)
 
   function get(id) { return document.getElementById(id); }
 
@@ -89,11 +96,17 @@
       '#' + CARD_ID + ' .pw-shelf-sub{margin:0;font-size:11.5px;line-height:1.55;color:#5B6B85;}' +
       '#' + CARD_ID + ' .pw-shelf-actions{display:flex;align-items:stretch;gap:8px;margin-top:12px;}' +
       '#' + CARD_ID + ' button{border:0;cursor:pointer;font-family:inherit;min-height:46px;' +
-      'border-radius:12px;font-size:13px;font-weight:800;letter-spacing:-.2px;}' +
+      'border-radius:12px;font-size:13px;font-weight:800;letter-spacing:-.2px;' +
+      'transition:transform 180ms cubic-bezier(.22,1,.36,1),box-shadow 180ms cubic-bezier(.22,1,.36,1);}' +
       '#' + SAVE_ID + '{flex:1;background:#F1F5FD;color:#1B4FA8;border:1px solid #CBD8EC;}' +
       '#' + OPEN_ID + '{flex:1.2;background:#1B64F2;color:#FFFFFF;box-shadow:0 6px 14px rgba(27,100,242,.28);}' +
+      '#' + SAVE_ID + ':active,#' + OPEN_ID + ':active{transform:translateY(1.5px) scale(.988);' +
+      'transition-duration:90ms;transition-timing-function:cubic-bezier(.2,0,0,1);}' +
+      '#' + OPEN_ID + ':active{box-shadow:0 1px 4px rgba(27,100,242,.22);}' +
       '#' + SAVE_ID + ':disabled,#' + OPEN_ID + ':disabled{background:#E6ECF6;color:#8A94A3;border-color:#D6DEEA;' +
-      'box-shadow:none;cursor:default;}' +
+      'box-shadow:none;cursor:default;transform:none;}' +
+      '@media (prefers-reduced-motion:reduce){#' + CARD_ID + ' button{transition:none;}' +
+      '#' + SAVE_ID + ':active,#' + OPEN_ID + ':active{transform:none;}}' +
       '#' + STATUS_ID + '{min-height:15px;margin:9px 0 0;font-size:11.5px;line-height:1.5;color:#4A6488;}' +
       '#' + STATUS_ID + '[data-tone="ok"]{color:#0E6B57;font-weight:700;}' +
       '#' + STATUS_ID + '[data-tone="warn"]{color:#A8560B;font-weight:700;}' +
@@ -178,6 +191,7 @@
   /* ── 저장 ──────────────────────────────────────────────────────────── */
   function save() {
     if (busy) return;
+    if (readOnly) { status(READONLY_LOCK, 'warn'); return; }
     if (!host || !signedIn) {
       status('로그인하면 내 계정에 저장하고 불러올 수 있습니다.', 'warn');
       return;
@@ -218,8 +232,25 @@
   function setButtons(saving) {
     var saveBtn = get(SAVE_ID);
     var openBtn = get(OPEN_ID);
-    if (saveBtn) { saveBtn.disabled = saving; saveBtn.textContent = saving ? '저장하는 중…' : SAVE_LABEL; }
+    if (saveBtn) { saveBtn.disabled = saving || readOnly; saveBtn.textContent = saving ? '저장하는 중…' : SAVE_LABEL; }
     if (openBtn) openBtn.disabled = saving;
+  }
+
+  /** 제목·안내·저장 단추 잠금 표시를 지금 상태(본인/타인 조회)에 맞춘다. */
+  function applyTargetChrome() {
+    var card = get(CARD_ID);
+    if (!card) return;
+    var sub = card.querySelector('.pw-shelf-sub');
+    if (sub) {
+      sub.textContent = readOnly && targetName
+        ? targetName + '님의 명세서를 보고 있습니다 · 새로 저장은 ' + READONLY_LOCK
+        : SUB;
+    }
+    var saveBtn = get(SAVE_ID);
+    if (saveBtn) {
+      saveBtn.disabled = busy || readOnly;
+      saveBtn.setAttribute('title', readOnly ? READONLY_LOCK : '');
+    }
   }
 
   /* ── 목록 ──────────────────────────────────────────────────────────── */
@@ -227,7 +258,7 @@
     openList = !openList;
     renderList();
     if (openList) {
-      status('내 계정에 저장된 명세서를 불러오는 중…');
+      status((readOnly && targetName ? targetName + '님 계정' : '내 계정') + '에 저장된 명세서를 불러오는 중…');
       if (host && typeof host.list === 'function') host.list();
       else status('이 화면에서는 지난 명세서를 볼 수 없습니다.', 'warn');
     } else {
@@ -243,7 +274,9 @@
     if (!items.length) {
       var empty = document.createElement('p');
       empty.className = 'pw-shelf-empty';
-      empty.textContent = '아직 저장한 명세서가 없습니다. [현재 명세서 저장]을 눌러 두세요.';
+      empty.textContent = readOnly && targetName
+        ? targetName + '님은 저장된 명세서가 없습니다.'
+        : '아직 저장한 명세서가 없습니다. [현재 명세서 저장]을 눌러 두세요.';
       box.appendChild(empty);
     } else {
       items.forEach(function (item) {
@@ -294,15 +327,19 @@
     if (host && typeof host.list === 'function') host.list();
   };
 
-  /** 목록 답 — `{ ok:true, items:[{ym,net,savedAt}] }` */
+  /** 목록 답 — `{ ok:true, items:[{ym,net,savedAt}] }` · `{ ok:false, items:[], notice }` */
   SS.list = function (payload) {
     var data = payload || {};
     items = Array.isArray(data.items) ? data.items : [];
     renderList();
     if (openList) {
+      if (data.notice) { status(String(data.notice), 'warn'); return; }
+      var who = readOnly && targetName ? targetName + '님 계정의' : '내 계정의';
       status(items.length
-        ? '내 계정의 명세서 ' + items.length + '건 — 누르면 그 달 입력값이 그대로 돌아옵니다.'
-        : '아직 저장한 명세서가 없습니다. [현재 명세서 저장]을 눌러 두세요.',
+        ? who + ' 명세서 ' + items.length + '건 — 누르면 그 달 입력값이 그대로 돌아옵니다.'
+        : (readOnly && targetName
+          ? targetName + '님은 저장된 명세서가 없습니다.'
+          : '아직 저장한 명세서가 없습니다. [현재 명세서 저장]을 눌러 두세요.'),
         items.length ? 'ok' : '');
     }
   };
@@ -341,7 +378,7 @@
       var tab = get('slipTab');
       if (tab) tab.click();
     }
-    status(monthLabel(ym) + ' 명세서를 불러왔습니다.', 'ok');
+    status(monthLabel(ym) + (readOnly && targetName ? ' · ' + targetName + '님' : '') + ' 명세서를 불러왔습니다.', 'ok');
     openList = false;
     renderList();
   };
@@ -349,13 +386,37 @@
   /** 안내만 바꾸는 자리(웹앱이 오류를 알릴 때). */
   SS.status = status;
 
+  /**
+   * vNext-1 — 관리자 조회 대상(이름)과 읽기 전용 여부.
+   *   readOnly === true(대상이 나와 다름)면: 저장 단추 잠금(「본인 계정에만 저장됩니다」)·안내·목록 초기화.
+   *   목록·열기는 대상의 보관함을 읽는다(host.list/open 이 대상 uid 로 읽는다).
+   */
+  SS.setTarget = function (name, readOnlyFlag) {
+    targetName = String(name || '').replace(/\s+/g, '');
+    readOnly = readOnlyFlag === true;
+    busy = false;
+    openList = false;
+    items = [];
+    ensureStyle();
+    setButtons(false);
+    renderList();
+    applyTargetChrome();
+    if (get(CARD_ID)) {
+      if (readOnly && targetName) {
+        status('현재 조회 대상: ' + targetName + '님 · [📂 지난 명세서 불러오기]를 누르면 그 조합원의 보관함을 봅니다. ' + READONLY_LOCK + '.');
+      } else {
+        status('');
+      }
+    }
+  };
+
   /* ── 조립 ──────────────────────────────────────────────────────────── */
   function start() {
     if (!buildCard()) {
       var tries = 0;
       var again = function () {
         if (get(CARD_ID) || tries++ > 20) return;
-        if (buildCard()) { ensureStyle(); hideVerify(); return; }
+        if (buildCard()) { ensureStyle(); hideVerify(); applyTargetChrome(); return; }
         window.setTimeout(again, 150);
       };
       window.setTimeout(again, 150);
@@ -363,7 +424,12 @@
     }
     ensureStyle();
     hideVerify();
-    if (!host || !signedIn) status('로그인하면 내 계정에 명세서를 저장하고 불러올 수 있습니다.', 'warn');
+    applyTargetChrome();
+    if (readOnly && targetName) {
+      status('현재 조회 대상: ' + targetName + '님 · [📂 지난 명세서 불러오기]를 누르면 그 조합원의 보관함을 봅니다. ' + READONLY_LOCK + '.');
+    } else if (!host || !signedIn) {
+      status('로그인하면 내 계정에 명세서를 저장하고 불러올 수 있습니다.', 'warn');
+    }
   }
 
   /**

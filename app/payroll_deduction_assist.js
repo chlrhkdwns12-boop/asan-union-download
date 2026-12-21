@@ -20,6 +20,9 @@
  *  · 진입할 때는 **아무것도 채우지 않는다** — 단추를 눌렀을 때만 채운다(직접 넣어 보는 사람을
  *    방해하지 않는다). 원본 계산기의 자동저장(localStorage)은 그대로 둔다.
  *  · 저장한 값은 네 항목 배지로도 보여 준다 — 무엇이 저장돼 있는지 한눈에.
+ * vNext-1(2026-12-21) — 관리자 조회 대상: `PD.setTarget(name, readOnly)` 신설 · 타인 조회 중에는
+ *    저장 단추 잠금(「본인 계정에만 저장됩니다」)·제목·안내 변경, 이전 대상의 네 금액·배지 초기화 ·
+ *    미가입 대상 안내 · 단추 `:active` 무반동 눌림.
  */
 (function () {
   var PD = window.PayrollDeductions || (window.PayrollDeductions = {});
@@ -44,6 +47,8 @@
   var LOAD_LABEL = '4대보험 불러오기';
   var GUIDE = '한 번 저장해 두면 다음 달에 불러오기만 누르면 됩니다.';
   var LOCAL_GUIDE = '로그인 전에는 이 기기에만 저장됩니다.';
+  var READONLY_LOCK = '본인 계정에만 저장됩니다';
+  var PENDING_GUIDE = '미가입 조합원은 4대보험 정보가 없습니다(가입 후 본인 저장).';
 
   /* ── 상태 ───────────────────────────────────────────────────────────── */
   var MY_NAME = '';
@@ -51,6 +56,8 @@
   var AVAILABLE = true;
   var SIGNED_IN = true;
   var BRIDGE = 'AndroidPayrollDeductions';
+  var TARGET_NAME = '';            // vNext-1 — 관리자가 지금 보고 있는 조합원 이름(없으면 본인)
+  var READ_ONLY = false;           // vNext-1 — 타인 조회 중이면 true(저장 잠금 · 읽기만)
   var busy = false;
   var timer = null;
   var savedAt = 0;                 // 마지막으로 저장된 시각(ms) — 화면에 「저장함」으로 보인다
@@ -113,12 +120,18 @@
       'color:#20456F;letter-spacing:-0.2px;}' +
       '#' + SAVE_ID + ',#' + LOAD_ID + '{flex:1 1 0;min-width:0;min-height:40px;padding:0 12px;border-radius:12px;' +
       'font-size:12.5px;font-weight:800;letter-spacing:-0.3px;cursor:pointer;white-space:nowrap;' +
-      'font-family:inherit;}' +
+      'font-family:inherit;' +
+      'transition:transform 180ms cubic-bezier(.22,1,.36,1),box-shadow 180ms cubic-bezier(.22,1,.36,1);}' +
       '#' + SAVE_ID + '{background:#FFFFFF;color:#1B4FA8;border:1px solid #C3D4EE;}' +
       '#' + LOAD_ID + '{background:#1B64F2;color:#FFFFFF;border:1px solid #1B64F2;' +
       'box-shadow:0 4px 11px rgba(27,100,242,0.26);}' +
+      '#' + SAVE_ID + ':active,#' + LOAD_ID + ':active{transform:translateY(1.5px) scale(.988);' +
+      'transition-duration:90ms;transition-timing-function:cubic-bezier(.2,0,0,1);}' +
+      '#' + LOAD_ID + ':active{box-shadow:0 1px 4px rgba(27,100,242,.22);}' +
       '#' + SAVE_ID + ':disabled,#' + LOAD_ID + ':disabled{background:#E6ECF6;color:#8A94A3;' +
-      'border-color:#D6DEEA;box-shadow:none;cursor:default;}' +
+      'border-color:#D6DEEA;box-shadow:none;cursor:default;transform:none;}' +
+      '@media (prefers-reduced-motion:reduce){#' + SAVE_ID + ',#' + LOAD_ID + '{transition:none;}' +
+      '#' + SAVE_ID + ':active,#' + LOAD_ID + ':active{transform:none;}}' +
       '#' + STATUS_ID + '{margin:8px 0 0;font-size:11.5px;line-height:1.45;color:#5B6675;font-weight:600;' +
       'word-break:keep-all;}' +
       '#' + STATUS_ID + '.is-live{color:#1565C0;}' +
@@ -191,6 +204,34 @@
   }
 
   /* ── 단추 자리 ──────────────────────────────────────────────────────── */
+  function targetGuide() {
+    var who = TARGET_NAME ? TARGET_NAME + '님' : '대상';
+    return '현재 조회 대상: ' + who + ' · [4대보험 불러오기]를 누르면 그 조합원의 4대보험을 불러옵니다. ' + READONLY_LOCK + '.';
+  }
+
+  /** 제목·단추 잠금 표시를 지금 상태(본인/타인 조회)에 맞춘다. */
+  function applyTargetChrome() {
+    var bar = get(BAR_ID);
+    var title = bar ? bar.querySelector('.pw-ded-title') : null;
+    if (title) {
+      if (READ_ONLY && TARGET_NAME) title.textContent = TARGET_NAME + '님 · 4대보험 불러오기 (저장은 본인만)';
+      else title.textContent = SIGNED_IN ? '4대보험 · 내 계정에 저장' : '4대보험 · 이 기기에 저장';
+    }
+    var saveBtn = get(SAVE_ID);
+    if (saveBtn) {
+      saveBtn.disabled = !AVAILABLE || READ_ONLY;
+      saveBtn.setAttribute('title', READ_ONLY ? READONLY_LOCK : '');
+      saveBtn.setAttribute('aria-label', READ_ONLY ? READONLY_LOCK : '지금 넣은 4대보험 금액을 내 계정에 저장합니다');
+    }
+    var loadBtn = get(LOAD_ID);
+    if (loadBtn) {
+      loadBtn.disabled = !AVAILABLE;
+      loadBtn.setAttribute('aria-label', READ_ONLY && TARGET_NAME
+        ? TARGET_NAME + '님의 4대보험을 불러와 채웁니다'
+        : '저장해 둔 4대보험 금액을 불러와 채웁니다');
+    }
+  }
+
   function ensureBar() {
     if (get(BAR_ID)) return true;
     var pension = get('pension');
@@ -256,12 +297,14 @@
     } else if (!SIGNED_IN) {
       setStatus(LOCAL_GUIDE, 'idle');
     }
+    applyTargetChrome();
     return true;
   }
 
   /* ── 저장 ───────────────────────────────────────────────────────────── */
   function save() {
     if (busy) return;
+    if (READ_ONLY) { setStatus(READONLY_LOCK, 'warn'); return; }
     if (!ensureBar()) return;
     var values = readFields();
     if (totalOf(values) <= 0) {
@@ -361,7 +404,7 @@
     busy = false;
     if (timer) { window.clearTimeout(timer); timer = null; }
     var saveBtn = get(SAVE_ID);
-    if (saveBtn) { saveBtn.textContent = SAVE_LABEL; saveBtn.disabled = !AVAILABLE; }
+    if (saveBtn) { saveBtn.textContent = SAVE_LABEL; saveBtn.disabled = !AVAILABLE || READ_ONLY; }
     var loadBtn = get(LOAD_ID);
     if (loadBtn) { loadBtn.textContent = LOAD_LABEL; loadBtn.disabled = !AVAILABLE; }
   }
@@ -390,8 +433,11 @@
     var reason = String(data.reason || '');
     if (!data.ok) {
       finish();
-      if (reason === 'missing') setStatus('저장된 4대보험이 없습니다. 지금 금액을 저장해 두세요.', 'warn');
-      else if (reason === 'forbidden') setStatus('본인 계정의 4대보험만 불러올 수 있습니다.', 'warn');
+      if (reason === 'missing') setStatus(READ_ONLY && TARGET_NAME
+        ? TARGET_NAME + '님은 저장된 4대보험이 없습니다.'
+        : '저장된 4대보험이 없습니다. 지금 금액을 저장해 두세요.', 'warn');
+      else if (reason === 'pending') setStatus(PENDING_GUIDE, 'warn');
+      else if (reason === 'forbidden') setStatus(READ_ONLY ? '그 조합원의 4대보험을 불러올 수 없습니다.' : '본인 계정의 4대보험만 불러올 수 있습니다.', 'warn');
       else if (reason === 'offline') setStatus('서버에 닿지 못했습니다. 잠시 뒤 다시 눌러 주세요.', 'warn');
       else if (reason === 'unavailable') setStatus('서버에 연결되면 계정의 4대보험을 불러올 수 있습니다.', 'warn');
       else setStatus('4대보험을 불러오지 못했습니다. 잠시 뒤 다시 눌러 주세요.', 'warn');
@@ -414,7 +460,7 @@
     showChips(values);
     finish();
     var when = dateText(savedAt);
-    setStatus('내 계정에 저장된 4대보험을 불러왔습니다' +
+    setStatus((READ_ONLY && TARGET_NAME ? TARGET_NAME + '님 계정에 저장된 4대보험을 불러왔습니다' : '내 계정에 저장된 4대보험을 불러왔습니다') +
       (when ? ' (' + when + ' 저장)' : '') + ' · 합계 ' + money(totalOf(values)), 'ok');
   };
 
@@ -447,6 +493,32 @@
 
   /** 안내만 바꾸는 자리(다른 스크립트·호스트가 쓴다). */
   PD.status = function (text, tone) { setStatus(String(text || ''), tone); };
+
+  /**
+   * vNext-1 — 관리자 조회 대상(이름)과 읽기 전용 여부.
+   *   readOnly === true(대상이 나와 다름)면: 저장 단추 잠금(「본인 계정에만 저장됩니다」)·제목·안내를 바꾸고
+   *   이전 대상에서 불러온 네 금액·배지·상태를 먼저 비운다. 불러오기는 그대로 할 수 있다.
+   */
+  PD.setTarget = function (name, readOnly) {
+    TARGET_NAME = String(name || '').replace(/\s+/g, '');
+    READ_ONLY = readOnly === true;
+    ensureStyle();
+    if (!ensureBar()) return;
+    if (timer) { window.clearTimeout(timer); timer = null; }
+    busy = false;
+    var saveBtn = get(SAVE_ID);
+    var loadBtn = get(LOAD_ID);
+    if (saveBtn) saveBtn.textContent = SAVE_LABEL;
+    if (loadBtn) loadBtn.textContent = LOAD_LABEL;
+    applyValues({ pension: 0, health: 0, care: 0, employment: 0 });
+    savedAt = 0;
+    lastValues = null;
+    showChips(null);
+    applyTargetChrome();
+    if (!AVAILABLE) { setStatus('서버에 연결되면 4대보험을 계정에 저장할 수 있습니다.', 'warn'); return; }
+    if (!SIGNED_IN) { setStatus(LOCAL_GUIDE, 'idle'); return; }
+    setStatus(READ_ONLY ? targetGuide() : GUIDE, 'idle');
+  };
 
   /* ── 조립 ───────────────────────────────────────────────────────────── */
   function start() {

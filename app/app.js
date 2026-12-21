@@ -27,7 +27,11 @@
     unsubMessages: null,
     unsubThreads: null,
     zoom: { scale: 1, x: 0, y: 0, startDist: 0, startScale: 1, startX: 0, startY: 0, startPX: 0, startPY: 0, items: [], index: 0 },
-    boardMode: 'group'   // 'group' = 단체 근무표·배차표(기본) · 'mine' = 내 근무표
+    boardMode: 'group',  // 'group' = 단체 근무표·배차표(기본) · 'mine' = 내 근무표
+    /* vNext-1 — 관리자 조합원 디렉터리 색인·조회 대상(관리자 세션 안에서만 · 저장하지 않음) */
+    adminDirectory: { loading: false, loaded: false, entries: [], months: [], ym: '', error: null },
+    adminMember: null,          // null = 나 · { key, name, uid, pending }
+    adminMemberPickerOpen: false
   };
 
   const RECIPIENTS = [
@@ -149,6 +153,7 @@
       getCollection('system_notices').then((v) => { S.data.systemNotices = sortSystem(v); }),
       getCollection('union_guides').then((v) => { S.data.guides = v.sort((a, b) => (a.order || 0) - (b.order || 0)); }),
       getCollection('name_claims').then((v) => { S.data.claims = v; }),
+      loadAdminDirectory(),
       loadPresence(),
       loadSuggestions(),
       loadThreads()
@@ -281,11 +286,98 @@
     error: '',
     doc: null,
     url: '',
-    member: null,        // 관리자가 고른 사람 {uid, name} · null 이면 나
-    cache: new Map(),    // 'uid|ym|version' → {url, blob}
+    /* PS.member 는 아래 접근자로 S.adminMember 를 비춘다(이중 상태 금지 · vNext-1)
+       — { key, name, uid, pending } · null 이면 나 */
+    cache: new Map(),    // 'targetId|ym|version' → {url, blob}
     attempts: 0,
     token: 0
   };
+
+  /* --------------------------------------------------- 관리자 조회 대상·디렉터리 (vNext-1)
+     `admin_index/member_directory` 한 문서 — 가입(name_claims) + 미가입(pending_schedules) 통합 색인.
+     담기는 것은 이름·uid·key·state·기준 월 ym·months{ym:{photo,hours 불리언}} 뿐(관리자만 읽는다).
+     · 관리자가 아니면 읽지 않는다. 못 읽으면 name_claims(가입자)로 물러선다.
+     · 선택 상태(S.adminMember)는 저장하지 않는다 — 새로고침·로그아웃·사용자 변경이면 null. */
+  Object.defineProperty(PS, 'member', {
+    get() { return adminTarget(); },
+    set(value) { S.adminMember = value || null; },
+    enumerable: true,
+    configurable: true
+  });
+  function emptyAdminDirectory() {
+    return { loading: false, loaded: false, entries: [], months: [], ym: '', error: null };
+  }
+  function resetAdminDirectory() { S.adminDirectory = emptyAdminDirectory(); }
+  function adminKeyOf(name) { return String(name || '').replace(/\s+/g, ''); }
+  function adminTarget() { return (S.isAdmin && S.adminMember) ? S.adminMember : null; }
+  function adminTargetIsOther() {
+    const target = adminTarget();
+    if (!target) return false;
+    if (target.uid && String(target.uid) === String(S.uid)) return false;
+    return adminKeyOf(target.name) !== adminKeyOf(S.name);
+  }
+  function normalizeAdminTarget(raw) {
+    if (!raw) return null;
+    const name = String(raw.name || '').trim();
+    const key = adminKeyOf(raw.key || name);
+    if (!name || !key) return null;
+    const uid = raw.uid ? String(raw.uid) : '';
+    const pending = raw.pending === true || raw.state === 'pending' || !uid;
+    return { key: key, name: name, uid: pending ? null : uid, pending: pending };
+  }
+  function normalizeAdminEntry(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const name = String(raw.name || '').trim();
+    const key = adminKeyOf(raw.key || name);
+    if (!name || !key) return null;
+    const uid = raw.uid ? String(raw.uid) : '';
+    const state = (!uid || raw.state === 'pending') ? 'pending' : 'joined';
+    const months = {};
+    const src = raw.months && typeof raw.months === 'object' ? raw.months : {};
+    Object.keys(src).forEach((ym) => {
+      if (!YM_RE.test(ym)) return;
+      const one = src[ym] || {};
+      months[ym] = { photo: one.photo === true, hours: one.hours === true };
+    });
+    return { key: key, name: name, uid: uid || null, pending: state === 'pending', state: state, months: months };
+  }
+  async function loadAdminDirectory() {
+    if (!S.isAdmin) return;
+    S.adminDirectory = { loading: true, loaded: false, entries: [], months: [], ym: '', error: null };
+    try {
+      const snap = await db.doc('admin_index/member_directory').get({ source: 'server' });
+      if (!snap.exists) {
+        S.adminDirectory = { loading: false, loaded: false, entries: [], months: [], ym: '', error: 'missing' };
+        return;
+      }
+      const data = snap.data() || {};
+      const ym = YM_RE.test(String(data.ym || '')) ? String(data.ym) : '';
+      const months = (Array.isArray(data.months) ? data.months : [])
+        .map((m) => String(m || '').trim()).filter((m) => YM_RE.test(m)).sort().reverse();
+      const entries = (Array.isArray(data.members) ? data.members : [])
+        .map(normalizeAdminEntry).filter(Boolean)
+        .sort((a, b) => String(a.name).localeCompare(String(b.name), 'ko'));
+      S.adminDirectory = { loading: false, loaded: true, entries: entries, months: months, ym: ym, error: null };
+    } catch (error) {
+      S.adminDirectory = { loading: false, loaded: false, entries: [], months: [], ym: '', error: 'failed' };
+    }
+  }
+  /** picker 목록 — 색인이 없거나 못 읽으면 가입자(name_claims)만 보여 준다(폴백). */
+  function adminPickerList() {
+    const dir = S.adminDirectory || emptyAdminDirectory();
+    if (dir.loaded) {
+      return { entries: dir.entries || [], months: dir.months || [], ym: dir.ym || '', fallback: false };
+    }
+    const claims = scheduleMembers().map((item) => normalizeAdminEntry({
+      key: adminKeyOf(item.name), name: String(item.name), uid: String(item.uid), state: 'joined', months: {}
+    })).filter(Boolean);
+    return { entries: claims, months: [], ym: '', fallback: true };
+  }
+  function findAdminEntryByName(nameKey) {
+    const dir = S.adminDirectory || {};
+    if (!dir.loaded) return null;
+    return (dir.entries || []).find((item) => adminKeyOf(item.name) === nameKey) || null;
+  }
 
   function ymOf(date) {
     const d = date || new Date();
@@ -345,9 +437,15 @@
     scheduleMonths().forEach((m) => keys.push(m.month));
     return psMonthsFrom(keys);
   }
-  function psUid() { return PS.member ? PS.member.uid : S.uid; }
+  function psCacheId() {
+    const member = PS.member;
+    if (!member) return String(S.uid || '');
+    return member.pending ? ('pending:' + member.key) : String(member.uid || '');
+  }
+  function psUid() { const member = PS.member; return member ? (member.uid || '') : S.uid; }
   function psWho() { return PS.member ? PS.member.name : S.name; }
   function psPath(uid, ym) { return 'members/' + uid + '/personal_schedules/' + ym; }
+  function psPendingPath(key, ym) { return 'pending_schedules/' + key + '/months/' + ym; }
   function psKey(uid, ym, version) { return uid + '|' + ym + '|' + version; }
   function psCurrentMonth() {
     if (PS.months.length && PS.months[PS.index]) return PS.months[PS.index];
@@ -380,6 +478,37 @@
     }
   }
 
+  /** 미가입자 대기함 — 관리자만 읽는다(규칙: pending_schedules/{key}/months/{ym} get, list: isAdmin()). */
+  async function readPendingSchedule(key, ym) {
+    try {
+      const snap = await db.doc(psPendingPath(key, ym)).get({ source: 'server' });
+      if (!snap.exists) return { state: 'missing' };
+      const data = snap.data() || {};
+      return {
+        state: 'ok',
+        ym: data.ym || ym,
+        version: Number(data.version || 1),
+        sha256: data.sha256 || '',
+        width: Number(data.width || 0),
+        height: Number(data.height || 0),
+        bytes: Number(data.bytes || 0),
+        updatedAt: data.updatedAt || null,
+        photo: snap.get('photo')
+      };
+    } catch (error) {
+      const code = (error && error.code) || '';
+      if (code === 'permission-denied') return { state: 'forbidden' };
+      if (code === 'unavailable' || code === 'deadline-exceeded') return { state: 'offline' };
+      return { state: 'error', message: (error && error.message) || '' };
+    }
+  }
+
+  /** 조회 대상(가입 uid / 미가입 key / 나)에 맞는 개인 근무표를 서버에서 읽는다. */
+  async function readScheduleFor(member, ym) {
+    if (member && member.pending) return readPendingSchedule(member.key, ym);
+    return readSchedule(member ? member.uid : S.uid, ym);
+  }
+
   function psBytes(photo) {
     if (!photo) return null;
     try {
@@ -410,9 +539,9 @@
       if (hit) return hit.blob;
     }
     if (!PS.doc) return null;
-    const uid = psUid();
+    const id = psCacheId();
     const ym = PS.doc.ym || psCurrentMonth().ym;
-    const hit = PS.cache.get(psKey(uid, ym, PS.doc.version));
+    const hit = PS.cache.get(psKey(id, ym, PS.doc.version));
     return hit ? hit.blob : null;
   }
 
@@ -429,6 +558,7 @@
   async function wipeLocalData() {
     clearScheduleCache();
     PS.months = []; PS.monthsLoading = false; PS.member = null; PS.mode = 'group';
+    S.adminMember = null; S.adminMemberPickerOpen = false; resetAdminDirectory();
     S.media.forEach((url) => { try { URL.revokeObjectURL(url); } catch (error) {} });
     S.media.clear();
     S.mediaPending.clear();
@@ -457,12 +587,13 @@
       renderHome();
     }
     if (PS.index >= PS.months.length) PS.index = 0;
-    const uid = psUid();
+    const target = PS.member;
+    const cacheId = psCacheId();
     const month = PS.months[PS.index];
     if (!month) return;
     PS.status = 'loading'; PS.error = ''; PS.doc = null; PS.url = '';
     renderScheduleBody();
-    const result = await readSchedule(uid, month.ym);
+    const result = await readScheduleFor(target, month.ym);
     if (token !== PS.token || !S.ready) return;   // 그새 다른 달·다른 사람으로 바뀌었으면 버린다
     if (result.state === 'ok') {
       const bytes = psBytes(result.photo);
@@ -470,7 +601,7 @@
         PS.status = 'error'; PS.error = '사진을 읽지 못했어요.';
       } else {
         PS.doc = result;
-        PS.url = psUrl(uid, result.ym || month.ym, result.version, bytes);
+        PS.url = psUrl(cacheId, result.ym || month.ym, result.version, bytes);
         PS.status = 'ok';
         PS.attempts = 0;
       }
@@ -660,10 +791,11 @@
         <div class="ps-months ${months.length > 3 ? 'is-scroll' : ''}" role="tablist" aria-label="달 고르기">
           ${chips || (PS.monthsLoading ? '<span class="ps-months-note">달 목록을 불러오는 중…</span>' : '')}
         </div>
-        ${S.isAdmin ? `<button class="ps-pick" id="psPick" type="button">
+        ${S.isAdmin ? `<button class="ps-pick" id="psPick" type="button" aria-label="조회 대상 조합원 고르기">
             <span>${esc(PS.member ? PS.member.name : '조합원 고르기')}</span><span class="caret">▾</span>
           </button>` : ''}
       </div>
+      ${adminTargetBadge()}
       <div class="ps-body" id="psBody">${schedulePanel()}</div>`;
   }
 
@@ -684,12 +816,13 @@
           <img src="${esc(PS.url)}" alt="${esc(psWho())} ${esc(ymLabel(month.ym))} 근무표" decoding="async">
           <span class="ps-zoom">⤢ 크게 보기</span>
         </button>
-        <p class="ps-note">${esc(ymLabel(PS.doc.ym || month.ym))} 근무표${PS.member ? ' · ' + esc(PS.member.name) : ''} · v${esc(PS.doc.version)}</p>`;
+        <p class="ps-note">${esc(ymLabel(PS.doc.ym || month.ym))} 근무표${PS.member ? ' · ' + esc(PS.member.name) + (PS.member.pending ? ' (미가입)' : '') : ''} · v${esc(PS.doc.version)}</p>`;
     }
     if (PS.status === 'missing') {
+      const pendingNote = PS.member && PS.member.pending ? '<p>가입 전 보관함에만 있는 달입니다.</p>' : '';
       return `<div class="ps-state">
           <b>${esc(ymLabel(month.ym))} 근무표가 아직 올라오지 않았어요</b>
-          <p>${esc(ymLabel(month.ym))} 근무표가 올라오면 여기 바로 보여요.</p>
+          <p>${esc(ymLabel(month.ym))} 근무표가 올라오면 여기 바로 보여요.</p>${pendingNote}
           <button class="btn ghost small" id="psRetry" type="button">↻ 다시 시도</button>
         </div>`;
     }
@@ -733,36 +866,216 @@
     if (mode === 'mine') loadSchedule(true);
   }
 
-  /** 관리자 — 조합원 이름 목록에서 한 사람. 목록은 이름만, 사진은 고른 1명분만 받는다. */
+  /** 관리자 — 조합원 이름 목록(가입 · name_claims 폴백용). */
   function scheduleMembers() {
     return (S.data.claims || [])
       .filter((item) => item && item.uid && item.name)
       .sort((a, b) => String(a.name).localeCompare(String(b.name), 'ko'));
   }
 
-  function openSchedulePicker() {
+  /** 「현재 조회 대상」 배지 — 관리자 화면(「내 근무표」 머리 · 급여계산기 위)에 항상. */
+  function adminTargetBadge() {
+    if (!S.isAdmin) return '';
+    const target = adminTarget();
+    const label = target ? esc(target.name) + '님' : '나(' + esc(S.name) + ')';
+    const tag = target && target.pending ? '<span class="ps-badge pending">미가입</span>' : '';
+    const back = target
+      ? '<button type="button" class="ps-target-me" id="psBackToMe" aria-label="내 조회 대상으로 돌아가기">내 것으로 ↩</button>'
+      : '';
+    return `<div class="ps-target" id="psTarget" role="status" aria-live="polite">
+        <span class="ps-target-label">현재 조회 대상</span>
+        <b class="ps-target-name">· ${label}</b>${tag}${back}
+      </div>`;
+  }
+
+  /** 고르기 시트의 배지가 기준으로 삼는 달 — 색인의 기준 월(ym) → 지금 보는 달 → 오늘. */
+  function adminFocusYm() {
+    const dir = S.adminDirectory || {};
+    if (dir.ym && YM_RE.test(String(dir.ym))) return String(dir.ym);
+    const month = psCurrentMonth();
+    if (month && month.ym) return month.ym;
+    if (dir.months && dir.months.length) return dir.months[0];
+    return ymOf(new Date());
+  }
+
+  /** 행 오른쪽 배지 — `표 ✓` · `시간 ✓` · `시간 준비 중`(표만 있고 시간 없음). */
+  function adminRowBadges(entry, focusYm) {
+    const m = entry && entry.months ? entry.months[focusYm] : null;
+    if (!m) return '';
+    const out = [];
+    if (m.photo) out.push('<span class="ps-badge ok">표 ✓</span>');
+    if (m.hours) out.push('<span class="ps-badge ok">시간 ✓</span>');
+    else if (m.photo) out.push('<span class="ps-badge">시간 준비 중</span>');
+    return out.join('');
+  }
+
+  function adminPickerSectionsHtml(list, target, focusYm) {
+    const selfName = adminKeyOf(S.name);
+    const joined = list.entries.filter((item) => !item.pending
+      && !(item.uid && String(item.uid) === String(S.uid)) && adminKeyOf(item.name) !== selfName);
+    const pending = list.entries.filter((item) => item.pending && adminKeyOf(item.name) !== selfName);
+    const rowFor = (entry) => {
+      const on = target && target.key === entry.key && (!!target.pending === !!entry.pending);
+      const tags = (entry.pending ? '<span class="ps-badge pending">미가입</span>' : '') + adminRowBadges(entry, focusYm);
+      return `<button type="button" class="ps-pick-row ${on ? 'on' : ''}" data-ps-key="${esc(entry.key)}"
+            data-ps-name="${esc(entry.name)}" data-ps-uid="${esc(entry.uid || '')}"
+            data-ps-pending="${entry.pending ? '1' : '0'}" data-ps-search="${esc(adminKeyOf(entry.name))}">
+            <span class="ps-row-name">${esc(entry.name)}</span>
+            <span class="ps-row-tags">${tags}</span>
+          </button>`;
+    };
+    const parts = [];
+    if (joined.length) {
+      parts.push(`<div class="ps-sec">가입 조합원 (${joined.length}명)</div>` + joined.map(rowFor).join(''));
+    }
+    if (pending.length) {
+      parts.push(`<div class="ps-sec">미가입 · 표 보관 중 (${pending.length}명)</div>` + pending.map(rowFor).join(''));
+    }
+    if (!joined.length && !pending.length) {
+      parts.push('<div class="empty-note">고를 수 있는 조합원이 없어요</div>');
+    }
+    return parts.join('');
+  }
+
+  /** 관리자 — 조합원 고르기 시트(가입+미가입 통합 · 「현재 조회 대상」 배지 · 검색). */
+  function openAdminMemberPicker() {
     if (!S.isAdmin) return;
-    const list = scheduleMembers().filter((item) => item.uid !== S.uid);
+    const list = adminPickerList();
+    const focusYm = adminFocusYm();
+    const target = adminTarget();
+    S.adminMemberPickerOpen = true;
     openSheet(`
       <div class="grabber"></div>
-      <h2>조합원 근무표 보기</h2>
-      <p>한 사람을 고르면 그 사람 근무표 한 장만 불러옵니다(전원 사진을 미리 받지 않아요).</p>
-      <div class="ps-pick-list">
-        <button class="ps-pick-row ${PS.member ? '' : 'on'}" data-ps-uid="" data-ps-name="${esc(S.name)}">내 근무표 · ${esc(S.name)}</button>
-        ${list.map((item) => `<button class="ps-pick-row ${PS.member && PS.member.uid === item.uid ? 'on' : ''}" data-ps-uid="${esc(item.uid)}" data-ps-name="${esc(item.name)}">${esc(item.name)}</button>`).join('')}
+      <h2>조합원 고르기 — 관리자</h2>
+      <p>한 사람을 고르면 그 사람 것만 서버에서 불러옵니다. · ${esc(ymLabel(focusYm))} 기준</p>
+      <input id="psSearch" class="ps-search" type="search" inputmode="search" autocomplete="off"
+             placeholder="이름 검색 (2글자 이상)" aria-label="조합원 이름 검색">
+      <div class="ps-pick-list" id="psPickList">
+        <button type="button" class="ps-pick-row ${target ? '' : 'on'}" data-ps-me="1" data-ps-uid="" data-ps-name="${esc(S.name)}">
+          <span class="ps-row-name">내 것 · ${esc(S.name)}</span>
+        </button>
+        ${adminPickerSectionsHtml(list, target, focusYm)}
       </div>
-      <p class="hint" style="margin-top:10px">가입한 조합원만 목록에 보여요. 아직 가입하지 않은 조합원 근무표는 그 사람이 처음 들어올 때 자동으로 연결됩니다.</p>`, (sheet) => {
-      sheet.querySelectorAll('[data-ps-uid]').forEach((button) => {
+      ${list.fallback ? '<p class="hint" style="margin-top:10px">미가입자 목록 색인이 아직 없어 가입 조합원만 보입니다.</p>' : ''}
+      <p class="hint" style="margin-top:10px">미가입 조합원은 그분이 처음 로그인할 때 계정 근무표로 자동 연결됩니다.</p>
+      <div class="sheet-actions">
+        <button type="button" class="btn ghost" id="psPickerClose">닫기</button>
+      </div>`, (sheet) => {
+      const closeBtn = sheet.querySelector('#psPickerClose');
+      if (closeBtn) closeBtn.addEventListener('click', closeSheet);
+      sheet.querySelectorAll('[data-ps-me]').forEach((button) => {
+        button.addEventListener('click', () => pickAdminMember(null));
+      });
+      sheet.querySelectorAll('[data-ps-key]').forEach((button) => {
         button.addEventListener('click', () => {
-          const uid = button.dataset.psUid;
-          PS.member = uid ? { uid: uid, name: button.dataset.psName } : null;
-          PS.attempts = 0;
-          closeSheet();
-          renderHome();
-          loadSchedule();
+          pickAdminMember({
+            key: button.dataset.psKey,
+            name: button.dataset.psName,
+            uid: button.dataset.psUid || null,
+            pending: button.dataset.psPending === '1'
+          });
         });
       });
+      const search = sheet.querySelector('#psSearch');
+      if (search) {
+        search.addEventListener('input', () => {
+          const q = adminKeyOf(search.value);
+          const filterOn = q.length >= 2;
+          sheet.querySelectorAll('[data-ps-search]').forEach((row) => {
+            row.hidden = filterOn && String(row.dataset.psSearch || '').indexOf(q) < 0;
+          });
+          sheet.querySelectorAll('.ps-sec').forEach((sec) => { sec.hidden = filterOn; });
+        });
+      }
     });
+  }
+
+  /** 급여계산기 iframe 창 — 없으면 null. */
+  function payrollFrameWindow() {
+    const frame = document.getElementById('payrollFrame');
+    return frame ? frame.contentWindow : null;
+  }
+
+  /**
+   * 급여계산기 iframe 에 현재 조회 대상을 반영한다 — **자동 불러오기는 금지**(단추를 눌렀을 때만).
+   *   · PW.reset() + PW.setName(대상 이름) → 시간 칸·배지는 비우고 성명 칸만 채운다.
+   *   · PD.setTarget / SS.setTarget → 이전 금액·목록을 비우고, 타인 조회면 저장 잠금.
+   */
+  function applyPayrollTargetToFrame(win, setNameForSelf) {
+    if (!win) return;
+    const target = adminTarget();
+    if (win.__pwScheduleAssist) {
+      win.__pwScheduleAssist.reset();
+      if (target) win.__pwScheduleAssist.setName(target.name);
+      else if (setNameForSelf) win.__pwScheduleAssist.setName(S.name);
+    }
+    if (win.PayrollDeductions) {
+      win.PayrollDeductions.setTarget(target ? target.name : S.name, adminTargetIsOther());
+    }
+    if (win.PayrollSlipShelf) {
+      win.PayrollSlipShelf.setTarget(target ? target.name : S.name, adminTargetIsOther());
+    }
+  }
+
+  /** 급여계산기 위의 대상 배지·칩을 다시 그린다(renderPayroll 의 #pwTargetBar). */
+  function paintPayrollTargetBar() {
+    const bar = document.getElementById('pwTargetBar');
+    if (!bar) return;
+    if (!S.isAdmin) { bar.innerHTML = ''; return; }
+    bar.innerHTML = `${adminTargetBadge()}
+      <button class="ps-pick" id="pwTargetPick" type="button" aria-label="조회 대상 조합원 고르기">
+        <span>${esc(PS.member ? PS.member.name : '조합원 고르기')}</span><span class="caret">▾</span>
+      </button>`;
+    const pick = bar.querySelector('#pwTargetPick');
+    if (pick) pick.addEventListener('click', openAdminMemberPicker);
+    const back = bar.querySelector('#psBackToMe');
+    if (back) back.addEventListener('click', backToMe);
+  }
+
+  /** 배지·화면·계산기를 새 대상에 맞춰 갱신한다(③). */
+  function paintAdminTarget(setNameForSelf) {
+    if (S.route === 'home' || !S.route) renderHome();
+    paintPayrollTargetBar();
+    applyPayrollTargetToFrame(payrollFrameWindow(), setNameForSelf === true);
+  }
+
+  /** 이전 대상에서 파생된 값(사진·확대 보기)을 먼저 비운다(①). */
+  function clearScheduleDerived() {
+    clearScheduleCache();
+    PS.attempts = 0;
+    if (zoom.ps) {
+      zoom.ps = null;
+      zoom.schedule = null;
+      const z = $('#zoom');
+      if (z && !z.hidden) { z.hidden = true; document.body.style.overflow = ''; }
+    }
+  }
+
+  /**
+   * vNext-1 — 관리자 조회 대상 전환: ① 파생 값 비움 → ② 대상 변경 → ③ 배지·화면 갱신.
+   *   이전 대상의 이름·사진·금액이 새 대상 화면에 1프레임도 남지 않게 한 호출 안에서 끝낸다.
+   */
+  function pickAdminMember(raw) {
+    if (!S.isAdmin) return;
+    const next = raw ? normalizeAdminTarget(raw) : null;
+    if (!next) { backToMe(); return; }
+    clearScheduleDerived();
+    S.adminMember = next;
+    S.adminMemberPickerOpen = false;
+    closeSheet();
+    paintAdminTarget(false);
+    if (S.route === 'home' || !S.route) loadSchedule();
+  }
+
+  /** 「내 것으로 ↩」 — 대상 null · 계산기 초기화 · 관리자 본인 이름으로. */
+  function backToMe() {
+    if (!S.isAdmin) return;
+    clearScheduleDerived();
+    S.adminMember = null;
+    S.adminMemberPickerOpen = false;
+    closeSheet();
+    paintAdminTarget(true);
+    if (S.route === 'home' || !S.route) loadSchedule();
   }
 
   /*
@@ -820,9 +1133,10 @@
     paintScheduleSave(false);
     let hit = ps.cache.get(month.ym);
     if (!hit) {
-      const uid = psUid();
+      const target = PS.member;
+      const cacheId = psCacheId();
       $('#zoomLabel').textContent = label + ' · 불러오는 중…';
-      const result = await readSchedule(uid, month.ym);
+      const result = await readScheduleFor(target, month.ym);
       if (token !== ps.token || !zoom.ps) return;   // 그새 다른 달로 넘어갔으면 버린다
       if (result.state !== 'ok') {
         zoom.schedule = { url: '', blob: null, ym: month.ym, name: psWho() };
@@ -839,8 +1153,8 @@
         return;
       }
       const ym = result.ym || month.ym;
-      const url = psUrl(uid, ym, result.version, bytes);
-      const cached = PS.cache.get(psKey(uid, ym, result.version));
+      const url = psUrl(cacheId, ym, result.version, bytes);
+      const cached = PS.cache.get(psKey(cacheId, ym, result.version));
       hit = { url: url, blob: cached ? cached.blob : null, doc: result };
       ps.cache.set(month.ym, hit);
     }
@@ -1313,7 +1627,10 @@
       renderLogin('조합원 명단에서 계정을 찾지 못했어요. 사무국(041-546-1503)에 문의해 주세요.');
       return;
     }
-    if (S.uid && S.uid !== user.uid) { clearScheduleCache(); PS.member = null; }
+    if (S.uid && S.uid !== user.uid) {
+      clearScheduleCache(); PS.member = null;
+      S.adminMember = null; S.adminMemberPickerOpen = false; resetAdminDirectory();
+    }
     S.uid = user.uid;
     S.name = member.name || (user.displayName || '조합원');
     S.email = member.email || user.email || '';
@@ -1722,7 +2039,8 @@
     const cardBody = $('#boardCardBody');
     if (cardBody) {
       cardBody.addEventListener('click', (event) => {
-        if (event.target.closest('#psPick')) { openSchedulePicker(); return; }
+        if (event.target.closest('#psPick')) { openAdminMemberPicker(); return; }
+        if (event.target.closest('#psBackToMe')) { backToMe(); return; }
         if (event.target.closest('#psOpen')) { openScheduleZoom(); return; }
         const save = event.target.closest('#psSave');
         if (save) { saveScheduleImage(save); return; }
@@ -2422,12 +2740,22 @@
         <span class="badge"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.2"/><path d="M8.4 9.2h7.2M8.4 12h7.2M12 12v5.2m-2.2 0h4.4"/></svg></span>
         <span class="t"><h2>급여 계산기</h2><p>2026년 확정 기준 · 안드로이드 앱과 같은 계산기</p></span>
       </div>
+      ${S.isAdmin ? `<div class="pw-target-bar" id="pwTargetBar">${adminTargetBadge()}
+        <button class="ps-pick" id="pwTargetPick" type="button" aria-label="조회 대상 조합원 고르기">
+          <span>${esc(PS.member ? PS.member.name : '조합원 고르기')}</span><span class="caret">▾</span>
+        </button>
+      </div>` : ''}
       <div class="payroll-wrap">
         <iframe id="payrollFrame" src="payroll_calculator_2026.html" title="2026 급여 계산기" loading="lazy"></iframe>
       </div>
       <div class="payroll-note">
         <span>인쇄·PDF 저장이 안 되면 <a href="payroll_calculator_2026.html" target="_blank" rel="noopener" style="color:#12489A;font-weight:700">계산기를 새 창으로 열기</a>를 눌러 주세요.</span>
       </div>`;
+    // vNext-1 — 관리자 조회 대상 칩·배지(계산기 바 위) + 같은 고르기 시트
+    const targetPick = $('#pwTargetPick');
+    if (targetPick) targetPick.addEventListener('click', openAdminMemberPicker);
+    const targetBack = $('#psBackToMe');
+    if (targetBack) targetBack.addEventListener('click', backToMe);
     // v1.4.6 — 안드로이드 v3.53 과 같은 「내 근무표 불러오기」를 계산기 안에 붙인다.
     // v1.5.0 — 그 **앞에** 안드로이드 보조 스크립트(성명·사번·년차·처우개선비·경고 배너)를 넣는다.
     wirePayrollSchedule();
@@ -2470,6 +2798,13 @@
     // v1.5.1 — 「내 지난 명세서 저장·불러오기」. 아이폰에는 앱의 별도 페이지가 없어 카드가 목록까지 그린다.
     const shelf = () => { try { attachPayrollSlipShelf(frame); } catch (error) { /* 계산기는 그대로 */ } };
     const attach = () => {
+      // vNext-1 — 빈 문서(about:blank)에 먼저 붙으면 스크립트가 그 창에만 실려 실제 계산기 문서엔 안 붙는다
+      //   (해시로 급여 탭에 들어올 때 `#pwFirstName`·보조 스크립트가 빠지던 기존 타이밍 결함).
+      //   실제 계산기 문서(payroll_calculator_2026.html)가 준비됐을 때만 붙인다.
+      try {
+        const doc = frame.contentDocument;
+        if (!doc || doc.URL === 'about:blank' || !doc.body) return;
+      } catch (error) { return; }
       // v1.5.0 — 보조 스크립트를 먼저 넣고, 끝나면(못 와도) 근무표 연동을 붙인다.
       // v1.5.1 — 그 뒤에 4대보험 단추를 붙인다(개인 공제 칸은 서로 겹치지 않는다).
       const both = () => { schedule(); deductions(); shelf(); };
@@ -2495,6 +2830,12 @@
         available: true,
         bridge: '__pwScheduleHost'
       });
+      // vNext-1 — 관리자가 고른 대상이 있으면 이름 칸·상태 줄만 맞춘다(시간 값은 버튼을 눌러야).
+      const target = adminTarget();
+      if (target) {
+        win.__pwScheduleAssist.reset();
+        win.__pwScheduleAssist.setName(target.name);
+      }
     };
     if (win.__pwScheduleAssist) { boot(); return; }
     const script = doc.createElement('script');
@@ -2531,6 +2872,9 @@
         signedIn: !!S.uid,
         bridge: '__pwDeductionHost'
       });
+      // vNext-1 — 대상 이름·읽기 전용(타인 조회면 저장 잠금)을 맞춘다.
+      const target = adminTarget();
+      win.PayrollDeductions.setTarget(target ? target.name : S.name, adminTargetIsOther());
     };
     if (win.PayrollDeductions) { boot(); return; }
     const script = doc.createElement('script');
@@ -2553,6 +2897,11 @@
     };
     if (!S.uid) {
       win.PayrollDeductions.saved({ ok: false, reason: 'unavailable' });
+      return;
+    }
+    // vNext-1 — 저장은 언제나 본인 계정(S.uid)으로만. 타인 조회 중이면 여기서도 막는다(이중 가드).
+    if (adminTargetIsOther()) {
+      win.PayrollDeductions.saved({ ok: false, message: '본인 계정에만 저장됩니다.' });
       return;
     }
     const total = values.pension + values.health + values.care + values.employment;
@@ -2582,9 +2931,12 @@
   /** 서버에서만 읽는다 — 저장해 둔 금액이 다음에 바로 온다. */
   async function loadPayrollDeduction(win) {
     if (!S.uid) { dedFail(win, 'unavailable'); return; }
+    const target = adminTarget();
+    if (target && target.pending) { dedFail(win, 'pending'); return; }
+    const targetUid = (target && target.uid) ? target.uid : S.uid;
     let snap;
     try {
-      snap = await db.doc('members/' + S.uid + '/payroll_deductions/insurance').get({ source: 'server' });
+      snap = await db.doc('members/' + targetUid + '/payroll_deductions/insurance').get({ source: 'server' });
     } catch (error) {
       const code = (error && error.code) || '';
       const reason = code === 'permission-denied' ? 'forbidden'
@@ -2626,6 +2978,9 @@
           open: (ym) => { openPayrollSlip(win, ym); }
         }
       });
+      // vNext-1 — 대상 이름·읽기 전용(타인 조회면 저장 잠금)을 맞춘다.
+      const target = adminTarget();
+      win.PayrollSlipShelf.setTarget(target ? target.name : S.name, adminTargetIsOther());
     };
     if (win.PayrollSlipShelf) { boot(); return; }
     const script = doc.createElement('script');
@@ -2640,6 +2995,8 @@
       if (win.PayrollSlipShelf) win.PayrollSlipShelf.saved({ ok: ok, message: message });
     };
     if (!S.uid) { say(false, '로그인하면 내 계정에 명세서를 저장할 수 있습니다.'); return; }
+    // vNext-1 — 저장은 언제나 본인 계정(S.uid)으로만. 타인 조회 중이면 여기서도 막는다(이중 가드).
+    if (adminTargetIsOther()) { say(false, '본인 계정에만 저장됩니다.'); return; }
     let data = null;
     try { data = JSON.parse(payloadText || '{}'); } catch (error) { data = null; }
     if (!data || !data.ym) { say(false, '저장할 값을 읽지 못했습니다.'); return; }
@@ -2679,8 +3036,14 @@
   async function listPayrollSlips(win) {
     if (!win.PayrollSlipShelf) return;
     if (!S.uid) { win.PayrollSlipShelf.list({ ok: false, items: [] }); return; }
+    const target = adminTarget();
+    if (target && target.pending) {
+      win.PayrollSlipShelf.list({ ok: false, items: [], notice: '미가입 조합원은 저장된 명세서 보관함이 없습니다.' });
+      return;
+    }
+    const targetUid = (target && target.uid) ? target.uid : S.uid;
     try {
-      const snap = await db.collection('members/' + S.uid + '/payroll_slips')
+      const snap = await db.collection('members/' + targetUid + '/payroll_slips')
         .orderBy('ym', 'desc').get({ source: 'server' });
       const items = snap.docs.map((doc) => {
         const at = toDate(doc.get('savedAt')) || toDate(doc.get('updatedAt'));
@@ -2696,8 +3059,14 @@
   async function openPayrollSlip(win, ym) {
     if (!win.PayrollSlipShelf) return;
     if (!S.uid) { win.PayrollSlipShelf.status('로그인하면 지난 명세서를 볼 수 있습니다.', 'warn'); return; }
+    const target = adminTarget();
+    if (target && target.pending) {
+      win.PayrollSlipShelf.status('미가입 조합원은 저장된 명세서 보관함이 없습니다.', 'warn');
+      return;
+    }
+    const targetUid = (target && target.uid) ? target.uid : S.uid;
     try {
-      const snap = await db.doc('members/' + S.uid + '/payroll_slips/' + ym).get({ source: 'server' });
+      const snap = await db.doc('members/' + targetUid + '/payroll_slips/' + ym).get({ source: 'server' });
       if (!snap.exists) {
         win.PayrollSlipShelf.status('그 달 명세서를 찾지 못했습니다 — 목록을 다시 열어 주세요.', 'warn');
         return;
@@ -2740,19 +3109,34 @@
     const who = String(name || '').replace(/\s+/g, '');
     if (!who) { psFail(win, ym, name, 'unknown'); return; }
     if (!S.isAdmin && who !== mine) { psFail(win, ym, name, 'forbidden'); return; }
-    let uid = who === mine ? S.uid : '';
-    if (!uid) {
-      try {
-        const claim = await db.doc('name_claims/' + who).get({ source: 'server' });
-        uid = claim.exists ? String(claim.get('uid') || '') : '';
-      } catch (error) {
-        uid = '';
+    const target = adminTarget();
+    let uid = '';
+    let pendingKey = '';
+    if (who === mine) {
+      uid = S.uid;
+    } else if (target && adminKeyOf(target.name) === who) {
+      // 관리자가 고른 대상이면 그 대상의 uid / pending key 를 우선한다(vNext-1).
+      if (target.pending) pendingKey = target.key; else uid = target.uid || '';
+    } else if (S.isAdmin) {
+      // 성명 칸 이름이 바뀌면 — 디렉터리 색인 → name_claims → 미가입 대기함 순으로 푼다.
+      const entry = findAdminEntryByName(who);
+      if (entry) { if (entry.pending) pendingKey = entry.key; else uid = entry.uid || ''; }
+      if (!uid && !pendingKey) {
+        try {
+          const claim = await db.doc('name_claims/' + who).get({ source: 'server' });
+          uid = claim.exists ? String(claim.get('uid') || '') : '';
+        } catch (error) {
+          uid = '';
+        }
       }
+      if (!uid && !pendingKey) pendingKey = who;   // 미가입 대기함은 이름키로만 찾는다(관리자 권한)
     }
-    if (!uid) { psFail(win, ym, name, 'unknown'); return; }
+    if (!uid && !pendingKey) { psFail(win, ym, name, 'unknown'); return; }
     let snap;
     try {
-      snap = await db.doc('members/' + uid + '/personal_schedules/' + ym).get({ source: 'server' });
+      snap = await db.doc(pendingKey
+        ? ('pending_schedules/' + pendingKey + '/months/' + ym)
+        : ('members/' + uid + '/personal_schedules/' + ym)).get({ source: 'server' });
     } catch (error) {
       const code = (error && error.code) || '';
       const reason = code === 'permission-denied' ? 'forbidden'
@@ -3247,6 +3631,7 @@
           clearLock();                       /* 먼저 지운다 — 자동 로그인이 되살리지 않게 */
           S.uid = null; S.ready = false; S.data = {};
           S.boardMode = 'group'; PS.mode = 'group';
+          S.adminMember = null; S.adminMemberPickerOpen = false; resetAdminDirectory();
           await auth.signOut().catch(() => {});
           await wipeLocalData();             /* 공용 기기 — 남의 근무표가 기기에 남지 않게 */
           location.reload();
@@ -3264,7 +3649,7 @@
     $('#sheetBackdrop').onclick = closeSheet;
     if (after) after(sheet);
   }
-  function closeSheet() { $('#sheetWrap').hidden = true; $('#sheet').innerHTML = ''; }
+  function closeSheet() { $('#sheetWrap').hidden = true; $('#sheet').innerHTML = ''; S.adminMemberPickerOpen = false; }
 
   /* --------------------------------------------------------------- 확대 보기 */
   const zoom = {
