@@ -107,7 +107,32 @@
   function nameOf() { return MY_NAME; }
 
   /* ── 스타일 ─────────────────────────────────────────────────────────── */
+  /*
+   * v3.61 / v1.5.4 — 계산기 원본 HTML 은 한 바이트도 고치지 않는다(자산 SHA-256 테스트 보호).
+   *   대신 이 스크립트가 페이지에 작은 <style> 한 장을 넣어, 계산기 안의 모든 버튼·링크·펼침 단추에
+   *   앱·웹앱과 같은 건반식 눌림(2~3px 하강 · 그림자 축소 · 살짝 어두워지는 터치 음영)을 준다.
+   */
+  function ensureTactileStyle() {
+    if (get('pw-tactile-style')) return;
+    var style = document.createElement('style');
+    style.id = 'pw-tactile-style';
+    style.textContent =
+      'html{-webkit-tap-highlight-color:transparent;}' +
+      'button,a,summary{-webkit-tap-highlight-color:transparent;touch-action:manipulation;}' +
+      'button,a,summary{-webkit-transition:transform 190ms cubic-bezier(.22,1,.36,1),box-shadow 190ms cubic-bezier(.22,1,.36,1),filter 190ms ease;' +
+      'transition:transform 190ms cubic-bezier(.22,1,.36,1),box-shadow 190ms cubic-bezier(.22,1,.36,1),filter 190ms ease;}' +
+      'button:active,.page-switch button:active,.page-next:active,a:active,summary:active{' +
+      '-webkit-transform:translateY(2px);transform:translateY(2px);filter:brightness(.94);' +
+      'box-shadow:0 1px 2px rgba(16,62,52,.18),inset 0 1px 0 rgba(255,255,255,.25);' +
+      'transition-duration:70ms;transition-timing-function:cubic-bezier(.2,0,0,1);}' +
+      '.page-next:active,.slip-actions button:active{transform:translateY(3px) scale(.99);}' +
+      '@media (prefers-reduced-motion:reduce){button,a,summary{transition:none!important}' +
+      'button:active,.page-switch button:active,.page-next:active,a:active,summary:active{transform:none!important;filter:none!important;}}';
+    (document.head || document.documentElement).appendChild(style);
+  }
+
   function ensureStyle() {
+    ensureTactileStyle();
     if (get(STYLE_ID)) return;
     var style = document.createElement('style');
     style.id = STYLE_ID;
